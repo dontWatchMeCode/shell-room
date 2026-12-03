@@ -46,13 +46,14 @@ example `PORT=3100 npm start` then <http://127.0.0.1:3100/login>.
 For development:
 
 ```bash
-export TERMINAL_SECRET="$(openssl rand -base64 32)"
-npm run dev
+cp .env.example .env
+# Set TERMINAL_SECRET in .env to a strong secret (24–512 characters).
+PORT=3100 npm run dev
 ```
 
-The backend listens on `127.0.0.1:3000`; Vite listens on `127.0.0.1:5173` and proxies HTTP
-and WebSocket traffic. Open <http://127.0.0.1:5173/login>. Vite serves the dev UI directly;
-API and WebSocket access are still authenticated.
+Open <http://127.0.0.1:5173/login> and enter your `TERMINAL_SECRET`. Dev mode loads `.env`;
+exported variables take precedence. Vite proxies HTTP and WebSocket traffic to the backend's
+`PORT` (3000 by default). The example uses 3100 to avoid a conflict on port 3000.
 
 `npm start` loads `.env` when present (`node --env-file-if-exists`). The production server
 serves the built `dist/` directory and the API on one port.
