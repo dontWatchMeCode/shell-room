@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(() => Promise.resolve()),
   getState: vi.fn(),
   setSplitRatio: vi.fn(),
+  logout: vi.fn(),
+  onSessionInvalidated: (): void => undefined,
 }));
 
 vi.mock('../src/api.js', () => ({
@@ -14,6 +16,7 @@ vi.mock('../src/api.js', () => ({
     session = mocks.session;
     getState = mocks.getState;
     setSplitRatio = mocks.setSplitRatio;
+    logout = mocks.logout;
     isAuthenticated = (): boolean => true;
     setControllerToken = (): void => undefined;
   },
@@ -23,6 +26,10 @@ vi.mock('../src/api.js', () => ({
 vi.mock('../src/connection.js', () => ({
   ConnectionManager: class {
     private readonly state = { status: 'connected', error: null, controllerToken: 'controller-token' };
+
+    constructor(options: { onSessionInvalidated: () => void }) {
+      mocks.onSessionInvalidated = options.onSessionInvalidated;
+    }
 
     getState() {
       return this.state;
@@ -80,9 +87,11 @@ vi.mock('../src/components/PaneTree.js', () => ({
 }));
 
 vi.mock('../src/components/TerminalPane.js', () => ({ TerminalPane: () => null }));
-vi.mock('../src/components/LoginScreen.js', () => ({ LoginScreen: () => null }));
+vi.mock('../src/components/LoginScreen.js', () => ({ LoginScreen: () => <div data-testid="signed-out" /> }));
 vi.mock('../src/components/Sidebar.js', () => ({ Sidebar: () => null }));
-vi.mock('../src/components/TopBar.js', () => ({ TopBar: () => null }));
+vi.mock('../src/components/TopBar.js', () => ({
+  TopBar: ({ onLogout }: { onLogout: () => void }) => <button onClick={onLogout}>Log out</button>,
+}));
 vi.mock('../src/components/Modal.js', () => ({ ConfirmDialog: () => null, Modal: () => null }));
 
 import App from '../src/App.js';
@@ -109,7 +118,7 @@ const initialState = {
   paneStates: {},
 };
 
-describe('ratio mutation recovery', () => {
+describe('app recovery', () => {
   beforeEach(() => {
     mocks.stateRef.value = structuredClone(initialState);
     mocks.session.mockClear();
@@ -135,5 +144,15 @@ describe('ratio mutation recovery', () => {
     expect(screen.getByTestId('ratio').textContent).toBe('0.5');
     expect(mocks.setSplitRatio).toHaveBeenCalledWith('w_000000000001', 's_000000000001', 0.7);
     expect(mocks.getState).toHaveBeenCalled();
+  });
+
+  it('signs out if the socket confirms revocation but the logout response is lost', async () => {
+    mocks.logout.mockImplementationOnce(() => {
+      mocks.onSessionInvalidated();
+      return Promise.reject(new Error('response lost'));
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+    expect(await screen.findByTestId('signed-out')).toBeTruthy();
   });
 });

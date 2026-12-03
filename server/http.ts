@@ -297,7 +297,6 @@ export function createHttpHandler(context: HttpContext) {
       if (method === 'GET' && pathname === '/api/session') {
         const current = getSession(req, context.auth);
         if (current === null) {
-          res.setHeader('Set-Cookie', clearedSessionCookie(context.config.cookieSecure));
           sendJson(res, 200, sessionInfoSchema.parse({ authenticated: false }));
           return;
         }
@@ -311,11 +310,11 @@ export function createHttpHandler(context: HttpContext) {
 
       if (method === 'POST' && pathname === '/api/login') {
         const key = req.socket.remoteAddress ?? 'unknown';
+        const body = await readJson(req, loginRequestSchema);
         if (context.limiter.isBlocked(key)) {
           res.setHeader('Retry-After', '600');
           throw new HttpError(429, 'Too many login attempts. Try again later.', 'login-rate-limited');
         }
-        const body = await readJson(req, loginRequestSchema);
         const session = context.auth.login(body.secret);
         if (session === null) {
           context.limiter.recordFailure(key);
@@ -533,9 +532,6 @@ export function createHttpHandler(context: HttpContext) {
       }
 
       if (error instanceof HttpError) {
-        if (error.status === 401 && (req.url ?? '').startsWith('/api/')) {
-          res.setHeader('Set-Cookie', clearedSessionCookie(context.config.cookieSecure));
-        }
         const body = errorResponseSchema.parse({ error: error.message });
         sendJson(res, error.status, body);
         return;

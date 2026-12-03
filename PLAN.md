@@ -165,7 +165,7 @@ Implemented in this repository as a single-user Linux-first application:
   login, Zod validation, and loopback binding by default.
 - `node-pty` session registry with `@xterm/headless` + serialize snapshots,
   ordered snapshot/live boundaries, bounded output queues, watermark flow
-  control, process-group termination, and server shutdown cleanup.
+  control, process-group termination, and bounded server shutdown cleanup.
 - Persisted validated layouts, split ratios, focus, workspace CRUD, and active
   workspace selection in an atomic private JSON state file.
 - Single controlling connection with explicit takeover and automatic promotion
@@ -174,11 +174,11 @@ Implemented in this repository as a single-user Linux-first application:
   type-aware flat ESLint, and Vitest tests covering layout, connection,
   serial queueing, security, the real-PTY backend, and jsdom pane/search rendering.
   Scripts: `typecheck`, `lint`, `test`, `build`, and `check`.
-- Browser QA of the built application covered real shell input and clipboard paste,
-  Unicode, Ctrl-C, alternate-screen programs, restart of exited shells, nested splits
-  through nine panes, pane close and workspace CRUD confirmations, zoom and resize
-  persistence, refresh reattachment, and takeover. Results and fixed defects are in
-  `docs/QA.md`.
+- Browser QA of the built application (an earlier manual pass, not rerun for the current
+  automated review) covered real shell input and clipboard paste, Unicode, Ctrl-C,
+  alternate-screen programs, restart of exited shells, nested splits through nine panes,
+  pane close and workspace CRUD confirmations, zoom and resize persistence, refresh
+  reattachment, and takeover. Results and fixed defects are in `docs/QA.md`.
 - README, `.env.example`, `.gitignore`, and setup/security/shortcut/test docs.
 
 Acceptance notes:
@@ -191,13 +191,18 @@ Acceptance notes:
 - Tests cover split/remove/normalization, focus adjacency, layout validation,
   authentication hardening, CSRF/origin rejection, workspace CRUD, PTY input,
   Unicode, Ctrl-C, resize, reconnect/process survival, takeover, malformed
-  messages, server-restart restoration, xterm search with the proposed API, and
-  nested pane-tree updates.
+  messages, server-restart restoration, bounded snapshots and output chunks,
+  login rate limiting, retained-pane cleanup, restored split constraints, xterm
+  search with the proposed API, and nested pane-tree updates.
 - Session tokens are intentionally memory-only; a server restart requires a new
   login. TLS remains the responsibility of a reverse proxy, as planned.
 - Review hardening adds server-enforced controller capabilities for HTTP mutations,
   auth-session WebSocket revocation, refreshed takeover state, serialized focus/ratio
   updates, process-group escalation after leader exit, and shutdown acceptance gates.
+- Follow-up hardening caps snapshots by reducing scrollback, adds a Retry action when no
+  snapshot can be rendered, chunks output without splitting surrogate pairs, bounds the
+  login address table, honors socket-confirmed logout after a lost HTTP response, and
+  aligns restored split constraints with the UI.
 - Invalid-state backup failures abort startup rather than overwriting the original file.
 - Successful operator login revokes previous login sessions; tabs sharing the current
   session can take over. Failed divider saves restore authoritative persisted ratios.

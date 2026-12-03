@@ -3,6 +3,7 @@ import serializePkg from '@xterm/addon-serialize';
 import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
 import type { PaneSessionState, ServerMessage } from '../shared/protocol.js';
+import { boundedSnapshot, outputChunks } from './terminalOutput.js';
 
 const { Terminal: HeadlessTerminal } = headless;
 const { SerializeAddon } = serializePkg;
@@ -52,6 +53,7 @@ export class TerminalSession {
   private paused = false;
   private disposed = false;
   private terminating = false;
+  private groupRetired = false;
   private forceTimer: NodeJS.Timeout | null = null;
   private disposeTimer: NodeJS.Timeout | null = null;
   private resolveTerminated: (() => void) | null = null;
@@ -97,11 +99,10 @@ export class TerminalSession {
       this.status = 'exited';
       this.exitCode = exitCode;
       this.signal = signal ?? null;
-      if (this.terminating) {
-        if (!this.groupExists()) {
-          this.dispose();
-        }
-        return;
+      if (this.groupExists()) {
+        this.scheduleForceKill();
+      } else if (this.terminating) {
+        this.dispose();
       }
       this.maybeNotifyExit();
     });
@@ -151,6 +152,10 @@ export class TerminalSession {
     }
   }
 
+  isAttachedTo(id: string): boolean {
+    return this.sink?.id === id && this.attachBuffer === null;
+  }
+
   resize(cols: number, rows: number): void {
     if (this.disposed || (cols === this.cols && rows === this.rows)) {
       return;
@@ -178,11 +183,11 @@ export class TerminalSession {
     this.queue = [];
     this.queuedBytes = 0;
     this.parsingBytes = 0;
-    this.signalGroup('SIGHUP');
     if (!this.groupExists()) {
       this.dispose();
       return;
     }
+    this.signalGroup('SIGHUP');
     this.scheduleForceKill();
   }
 
@@ -190,7 +195,7 @@ export class TerminalSession {
     if (this.disposed) {
       return;
     }
-    this.signalGroup('SIGKILL');
+    this.retireProcessGroup();
     if (this.disposeTimer === null) {
       this.disposeTimer = setTimeout(() => {
         this.disposeTimer = null;
@@ -235,22 +240,35 @@ export class TerminalSession {
     }
     this.forceTimer = setTimeout(() => {
       this.forceTimer = null;
-      this.signalGroup('SIGKILL');
-      this.disposeTimer = setTimeout(() => {
-        this.disposeTimer = null;
-        this.dispose();
-      }, 100);
-      this.disposeTimer.unref();
+      if (this.terminating) {
+        this.forceKill();
+      } else {
+        this.retireProcessGroup();
+      }
     }, 750);
     this.forceTimer.unref();
   }
 
   private groupExists(): boolean {
+    if (this.groupRetired) {
+      return false;
+    }
     try {
       process.kill(-this.pid, 0);
       return true;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === 'EPERM';
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
+        this.groupRetired = true;
+        return false;
+      }
+      return true;
+    }
+  }
+
+  private retireProcessGroup(): void {
+    if (this.groupExists()) {
+      this.signalGroup('SIGKILL');
+      this.groupRetired = true;
     }
   }
 
@@ -304,7 +322,9 @@ export class TerminalSession {
       this.parsing = false;
       this.parsingBytes = 0;
       if (this.sink !== null && this.attachBuffer === null) {
-        this.send({ type: 'output', paneId: this.paneId, data: item.data });
+        for (const data of outputChunks(item.data)) {
+          this.send({ type: 'output', paneId: this.paneId, data });
+        }
       }
       this.updateFlowControl();
       this.drain();
@@ -345,21 +365,25 @@ export class TerminalSession {
       return;
     }
 
-    let data = '';
+    let data: string | null;
     try {
-      data = this.serializeAddon.serialize({ scrollback: this.scrollback });
+      data = boundedSnapshot((scrollback) => this.serializeAddon.serialize({ scrollback }), this.scrollback);
     } catch {
-      data = '';
+      data = null;
     }
-
-    this.send({
-      type: 'snapshot',
-      paneId: this.paneId,
-      data,
-      cols: this.cols,
-      rows: this.rows,
-      state: this.state(),
-    });
+    if (data === null) {
+      this.send({ type: 'error', code: 'snapshot-unavailable', message: 'Terminal snapshot unavailable at this size', paneId: this.paneId });
+      this.sink = null;
+    } else {
+      this.send({
+        type: 'snapshot',
+        paneId: this.paneId,
+        data,
+        cols: this.cols,
+        rows: this.rows,
+        state: this.state(),
+      });
+    }
 
     if (this.status === 'exited') {
       this.exitSent = true;
@@ -429,21 +453,20 @@ export class TerminalSession {
         code: 'output-overflow',
         message: 'Terminal output exceeded the buffered limit; the shell was stopped.',
       });
-      this.signalGroup('SIGKILL');
+      this.retireProcessGroup();
     }
   }
 
   private signalGroup(signal: NodeJS.Signals): void {
-    try {
-      process.kill(-this.pid, signal);
+    if (this.groupRetired) {
       return;
-    } catch {
-      // Fall through to node-pty's pid-based signal.
     }
     try {
-      this.pty.kill(signal);
-    } catch {
-      // The process may already have exited.
+      process.kill(-this.pid, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
+        this.groupRetired = true;
+      }
     }
   }
 }

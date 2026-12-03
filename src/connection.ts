@@ -14,6 +14,7 @@ export interface PaneHandlers {
   onOutput: (message: OutputMessage) => void;
   onExit: (message: ExitMessage) => void;
   onClosed: (paneId: string) => void;
+  onAttachError: (message: string) => void;
 }
 
 export interface ConnectionManagerOptions {
@@ -98,6 +99,13 @@ export class ConnectionManager {
 
   sendResize(paneId: string, cols: number, rows: number): void {
     this.send({ type: 'resize', paneId, cols, rows });
+  }
+
+  retryPane(paneId: string): void {
+    if (this.paneHandlers.has(paneId)) {
+      this.clearAttachRetry(paneId);
+      this.send({ type: 'attach', paneId });
+    }
   }
 
   takeOver(): void {
@@ -210,6 +218,11 @@ export class ConnectionManager {
       case 'error':
         if (message.code === 'attach-buffer-overflow' && message.paneId !== undefined) {
           this.scheduleAttachRetry(message.paneId);
+          break;
+        }
+        if (message.code === 'snapshot-unavailable' && message.paneId !== undefined) {
+          this.clearAttachRetry(message.paneId);
+          this.paneHandlers.get(message.paneId)?.onAttachError(message.message);
           break;
         }
         this.setState({ ...this.state, error: message.message });

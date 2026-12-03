@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LayoutNode } from '../shared/layout.js';
+import { MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, type LayoutNode } from '../shared/layout.js';
 
 const setLayout = vi.hoisted(() => vi.fn<(layout: Record<string, number>) => void>());
 const groupMounts = vi.hoisted(() => ({ count: 0 }));
@@ -14,13 +14,15 @@ vi.mock('../src/components/TerminalPane.js', () => ({
 vi.mock('react-resizable-panels', async () => {
   const React = await import('react');
   return {
-    Group: ({ children }: { children?: ReactNode }) => {
+    Group: ({ children, defaultLayout }: { children?: ReactNode; defaultLayout: Record<string, number> }) => {
       React.useEffect(() => {
         groupMounts.count += 1;
       }, []);
-      return <div>{children}</div>;
+      return <div data-default-layout={JSON.stringify(defaultLayout)}>{children}</div>;
     },
-    Panel: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+    Panel: ({ children, minSize }: { children?: ReactNode; minSize: string }) => (
+      <div data-panel-min-size={minSize}>{children}</div>
+    ),
     Separator: () => <div />,
     useGroupRef: () => ({ current: { setLayout } }),
   };
@@ -75,7 +77,6 @@ function renderTree(
     <PaneTree
       node={node}
       focusedPaneId="p_000000000001"
-      zoomedPaneId={null}
       canClose
       mutationsDisabled={false}
       syncNonce={syncNonce}
@@ -92,6 +93,18 @@ describe('pane tree ratio synchronization', () => {
     setLayout.mockReset();
     groupMounts.count = 0;
     vi.useRealTimers();
+  });
+
+  it.each([MIN_SPLIT_RATIO, MAX_SPLIT_RATIO])('uses panel constraints that allow ratio %s', (ratio) => {
+    const { container } = render(renderTree(layout(ratio), new ConnectionManager(), 0));
+    const nestedGroup = container.querySelectorAll('[data-default-layout]')[1];
+    expect(nestedGroup?.getAttribute('data-default-layout')).toBe(JSON.stringify({
+      p_000000000002: ratio * 100,
+      p_000000000003: 100 - ratio * 100,
+    }));
+    expect(Array.from(nestedGroup?.children ?? [])
+      .map((panel) => panel.getAttribute('data-panel-min-size'))
+      .filter((size) => size !== null)).toEqual(['8%', '8%']);
   });
 
   it('skips initial layout writes and waits for group readiness before committing a ratio', async () => {

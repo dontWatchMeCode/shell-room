@@ -85,11 +85,13 @@ describe('controller takeover', () => {
     expect(manager.getState().status).toBe('waiting');
 
     const paneId = 'p_000000000001';
+    const onAttachError = vi.fn();
     const unsubscribePane = manager.subscribePane(paneId, {
       onSnapshot: vi.fn(),
       onOutput: vi.fn(),
       onExit: vi.fn(),
       onClosed: vi.fn(),
+      onAttachError,
     });
     expect(socket.sent).not.toContain(JSON.stringify({ type: 'attach', paneId }));
 
@@ -104,6 +106,12 @@ describe('controller takeover', () => {
     expect(manager.getState().status).toBe('connected');
     expect(manager.getState().controllerToken).toBe('controller-token-000001');
     expect(socket.sent).toContain(JSON.stringify({ type: 'attach', paneId }));
+
+    socket.receive({ type: 'error', code: 'snapshot-unavailable', message: 'No snapshot', paneId });
+    expect(onAttachError).toHaveBeenCalledWith('No snapshot');
+    expect(manager.getState().error).toBeNull();
+    manager.retryPane(paneId);
+    expect(socket.sent.filter((payload) => payload === JSON.stringify({ type: 'attach', paneId }))).toHaveLength(2);
 
     manager.sendInput(paneId, 'pwd\r');
     expect(socket.sent).toContain(JSON.stringify({ type: 'input', paneId, data: 'pwd\r' }));
@@ -136,6 +144,7 @@ describe('controller takeover', () => {
       onOutput: vi.fn(),
       onExit: vi.fn(),
       onClosed: vi.fn(),
+      onAttachError: vi.fn(),
     });
     socket.receive({ type: 'controller', token: 'controller-token-000002' });
     expect(onControlGained).toHaveBeenCalledTimes(1);
@@ -241,6 +250,7 @@ describe('controller takeover', () => {
       onOutput: vi.fn(),
       onExit: vi.fn(),
       onClosed: vi.fn(),
+      onAttachError: vi.fn(),
     });
     socket.receive({ type: 'controller', token: 'controller-token-000003' });
     await vi.advanceTimersByTimeAsync(0);

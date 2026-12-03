@@ -83,7 +83,6 @@ describe('pane tree structural updates', () => {
       <PaneTree
         node={initialLayout}
         focusedPaneId="p_000000000002"
-        zoomedPaneId={null}
         canClose
         mutationsDisabled={false}
         syncNonce={0}
@@ -100,7 +99,6 @@ describe('pane tree structural updates', () => {
       <PaneTree
         node={nestedLayout}
         focusedPaneId="p_000000000003"
-        zoomedPaneId={null}
         canClose
         mutationsDisabled={false}
         syncNonce={0}

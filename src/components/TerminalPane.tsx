@@ -75,6 +75,7 @@ export function TerminalPane({
   const focusedRef = useRef(focused);
 
   const [status, setStatus] = useState<PaneStatus>('connecting');
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [signal, setSignal] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -131,7 +132,9 @@ export function TerminalPane({
     fit();
 
     const dataSubscription = terminal.onData((data) => {
-      connection.sendInput(paneId, data);
+      if (snapshotAppliedRef.current) {
+        connection.sendInput(paneId, data);
+      }
     });
     const titleSubscription = terminal.onTitleChange((nextTitle) => {
       setTitle(nextTitle.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80));
@@ -165,13 +168,15 @@ export function TerminalPane({
 
     const unsubscribe = connection.subscribePane(paneId, {
       onSnapshot: (message) => {
-        snapshotAppliedRef.current = true;
+        snapshotAppliedRef.current = false;
+        setAttachError(null);
         setStatus(message.state.status);
         setExitCode(message.state.exitCode);
         setSignal(message.state.signal);
         terminal.reset();
         terminal.resize(message.cols, message.rows);
         const finish = (): void => {
+          snapshotAppliedRef.current = true;
           terminal.scrollToBottom();
           fit();
           if (focusedRef.current) {
@@ -193,9 +198,15 @@ export function TerminalPane({
         setSignal(message.state.signal);
       },
       onClosed: () => {
+        snapshotAppliedRef.current = false;
+        setAttachError(null);
         setStatus('stopped');
         setExitCode(null);
         setSignal(null);
+      },
+      onAttachError: (message) => {
+        snapshotAppliedRef.current = false;
+        setAttachError(message);
       },
     });
 
@@ -433,7 +444,24 @@ export function TerminalPane({
             </button>
           </div>
         ) : null}
-        {status === 'exited' || status === 'stopped' ? (
+        {attachError !== null ? (
+          <div className="pane-exit" role="status">
+            <span>{attachError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const terminal = terminalRef.current;
+                if (terminal !== null) {
+                  connection.sendResize(paneId, clamp(terminal.cols, 20, 500), clamp(terminal.rows, 5, 300));
+                }
+                connection.retryPane(paneId);
+              }}
+              disabled={mutationsDisabled}
+            >
+              Retry pane
+            </button>
+          </div>
+        ) : status === 'exited' || status === 'stopped' ? (
           <div className="pane-exit" role="status">
             <span>
               {status === 'stopped'

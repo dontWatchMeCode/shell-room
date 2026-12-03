@@ -51,7 +51,7 @@ export default function App() {
   const stateEpoch = useRef(0);
   const mutationQueue = useMemo(() => new SerialQueue(), []);
   const confirmInFlight = useRef(false);
-  const loggingOutRef = useRef(false);
+  const logoutAttempt = useRef<{ revoked: boolean } | null>(null);
   const [auth, setAuth] = useState<AuthState>('checking');
   const [state, setState] = useState<StateResponse | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -76,7 +76,7 @@ export default function App() {
     setAppError(null);
     setPendingMutations(0);
     setRunningAction(null);
-    loggingOutRef.current = false;
+    logoutAttempt.current = null;
     setLoggingOut(false);
   }, [api]);
 
@@ -109,10 +109,12 @@ export default function App() {
   }, [api, handleUnauthorized]);
 
   const onSessionInvalidated = useCallback((): void => {
-    if (!loggingOutRef.current) {
-      setLoginError('Session expired or signed out');
-      handleUnauthorized();
+    if (logoutAttempt.current !== null) {
+      logoutAttempt.current.revoked = true;
+      return;
     }
+    setLoginError('Session expired or signed out');
+    handleUnauthorized();
   }, [handleUnauthorized]);
 
   const connection = useMemo(
@@ -198,7 +200,6 @@ export default function App() {
       setPendingMutations(0);
       setRunningAction(null);
       setTakeoverDismissed(false);
-      loggingOutRef.current = false;
       setLoggingOut(false);
       setAuth('signed-in');
     } catch (error) {
@@ -259,10 +260,11 @@ export default function App() {
   );
 
   const handleLogout = async (): Promise<void> => {
-    if (loggingOut) {
+    if (logoutAttempt.current !== null) {
       return;
     }
-    loggingOutRef.current = true;
+    const attempt = { revoked: false };
+    logoutAttempt.current = attempt;
     setLoggingOut(true);
     stateEpoch.current += 1;
     setAppError(null);
@@ -285,13 +287,13 @@ export default function App() {
       setSidebarOpen(window.matchMedia('(min-width: 761px)').matches);
       api.setControllerToken(null);
     } catch (error) {
-      if (error instanceof UnauthorizedError) {
+      if (attempt.revoked || error instanceof UnauthorizedError) {
         handleUnauthorized();
       } else {
         setAppError(errorMessage(error));
       }
     } finally {
-      loggingOutRef.current = false;
+      logoutAttempt.current = null;
       setLoggingOut(false);
     }
   };
@@ -694,7 +696,6 @@ export default function App() {
                 key={activeWorkspace.layout.type === 'leaf' ? activeWorkspace.layout.paneId : activeWorkspace.layout.id}
                 node={activeWorkspace.layout}
                 focusedPaneId={activeWorkspace.focusedPaneId}
-                zoomedPaneId={validZoomedPaneId}
                 canClose={canClosePane}
                 mutationsDisabled={!mutationsEnabled}
                 syncNonce={layoutSyncNonce}

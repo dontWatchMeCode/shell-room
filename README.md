@@ -80,8 +80,9 @@ serves the built `dist/` directory and the API on one port.
 | `STATIC_DIR` | `./dist` | Built UI directory. |
 
 Workspace names, pane IDs, layout trees, split ratios, focus, and the active workspace are
-stored in `STATE_DIR/state.json` with `0600` permissions. Terminal output and input are
-never written to disk.
+stored in `STATE_DIR/state.json` with `0600` permissions. Restored layouts are validated
+against the same pane, nesting, and split-ratio limits as live edits. Terminal output and
+input are never written to disk.
 
 ## Using the workbench
 
@@ -91,8 +92,8 @@ never written to disk.
 - Zoom the focused pane to fill the workspace; restore with the same button.
 - Search uses the focused pane's search control.
 - Exited or stopped panes keep their last screen and offer an explicit **Restart** action.
-- Closing a pane or deleting a workspace asks for confirmation and terminates the shell
-  process group. Closing the browser does not terminate shells.
+- Closing a pane or deleting a workspace asks for confirmation and signals termination of
+  the managed shell process group. Closing the browser does not terminate shells.
 
 ### Keyboard shortcuts
 
@@ -124,15 +125,18 @@ and the state directory as sensitive.
 - Authentication uses an operator secret and an HttpOnly, SameSite=Strict cookie. Secrets
   are never put in URLs or browser storage.
 - Successful login replaces all existing operator sessions and signs out their tabs.
-  Invalid login attempts do not revoke sessions. Tabs in the current login can still
-  share the session cookie and explicitly take over control.
+  Invalid login attempts and unauthenticated API probes do not clear cookies or revoke
+  sessions. Tabs in the current login can still share the session cookie and explicitly
+  take over control.
 - Mutating requests require an exact `Origin` and a CSRF token. `Host` headers are
   allowlisted. WebSocket upgrades check authentication, `Origin`, and `Host`.
 - Workspace and pane mutations also require an `x-controller-token` capability bound
   to the active WebSocket and authenticated session. Waiting tabs cannot mutate state;
   takeover rotates the capability and refreshes the latest workspace state.
 - Logout and session expiry revoke associated WebSockets (close code `4003`), including
-  waiting tabs. An expired connection cannot take over or continue shell input.
+  waiting tabs. An expired connection cannot take over or continue shell input. If the
+  logout HTTP response is lost after the socket reports revocation, the tab still signs
+  out.
 - The UI is served with a restrictive CSP; OSC 8 links are restricted to `http`/`https`;
   no clipboard-write escape sequence addon is loaded.
 - JSON bodies are bounded, WebSocket payloads are bounded, and terminal dimensions,
@@ -142,8 +146,10 @@ and the state directory as sensitive.
 - Explicit pane close and server shutdown signal the PTY process group, with a SIGKILL
   fallback even if its shell leader has already exited. Shutdown rejects new work before
   awaiting process-group cleanup. Shell environments omit `TERMINAL_SECRET`.
-- Login attempts are rate limited by client address. Session tokens are kept in memory;
-  restarting the server requires logging in again.
+- Login attempts are rate limited by client address once a valid request body has been
+  read; the check and failure count run synchronously. The in-memory address table is
+  bounded, and when full, unseen addresses are refused until entries expire. Session
+  tokens are kept in memory; restarting the server requires logging in again.
 
 For remote use, terminate TLS at a trusted reverse proxy, set `COOKIE_SECURE=true`, and
 configure `ALLOWED_ORIGINS` and `ALLOWED_HOSTS` for the public hostname, including
@@ -163,11 +169,13 @@ The integration tests start the real HTTP/WebSocket server on loopback with temp
 state, authenticate, spawn real `bash` PTYs, exercise input, Unicode, Ctrl-C, resize,
 snapshots, reconnect, process survival, takeover, malformed messages, restart, and
 security rejection paths. Regression coverage includes HUP-ignoring child cleanup,
-controller capabilities, logout revocation, ordered mutations, and jsdom xterm search.
-The latest validated suite has 53 tests across 13 files.
+retained exited panes, controller capabilities, logout revocation including a lost logout
+response, ordered mutations, bounded snapshots and Unicode-safe output chunks, login rate
+limiting, restored split constraints, and jsdom xterm search. The latest validated suite
+has 63 tests across 15 files.
 Browser QA results are recorded in [docs/QA.md](docs/QA.md).
 
-The production build emits non-blocking warnings: the client bundle is about 771 kB raw
+The production build emits non-blocking warnings: the client bundle is about 772 kB raw
 (218 kB gzip), above Vite's chunk-size advisory, and Rollup reports upstream
 pure-annotation warnings. Neither affects the passing checks.
 
@@ -189,12 +197,20 @@ Layouts are recursive `leaf` or `split` nodes. The server owns sessions, while t
 owns rendering. Every mounted terminal subscribes to its pane; unmounting detaches the
 client but leaves the PTY and headless screen running. Reattaching waits for all queued
 output to be parsed before serializing a snapshot, then forwards later output in order.
+Snapshots reduce scrollback as needed to fit the 8,000,000-character cap. If no snapshot
+can be serialized, the pane shows a **Retry pane** action and accepts no input until a
+snapshot applies. If retries keep failing, open another pane or workspace to continue.
+To close the failed pane without deleting its workspace, split it first if it is the
+only pane. Closing it terminates the managed shell process group on a best-effort basis.
 
 ## Known limitations
 
 - Linux-first; Windows and macOS are not validated.
 - Shell processes survive browser refresh and network loss, but not a server restart.
   Restored panes show **stopped** and require an explicit restart.
+- Process-group cleanup is best effort and bounded. It does not reach jobs that moved into
+  a separate job-control group, and a small race remains between checking that the group
+  exists and signaling it.
 - Single operator, single controlling browser connection. There are no user accounts or
   shared sessions.
 - TLS is not built in; use a trusted reverse proxy.

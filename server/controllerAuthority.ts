@@ -1,8 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-
-function hash(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
-}
+import { randomBytes } from 'node:crypto';
+import { constantTimeEqual } from './secureCompare.js';
 
 /** Owns the single HTTP mutation capability for the current controller. */
 export class ControllerAuthority {
@@ -21,8 +18,8 @@ export class ControllerAuthority {
       return false;
     }
     return (
-      timingSafeEqual(hash(token), hash(this.token)) &&
-      timingSafeEqual(hash(authToken), hash(this.authToken))
+      constantTimeEqual(token, this.token) &&
+      constantTimeEqual(authToken, this.authToken)
     );
   }
 

@@ -206,7 +206,9 @@ export class ConnectionHub {
         break;
       case 'input': {
         const session = this.service.sessionForPane(message.paneId);
-        session?.write(message.data);
+        if (session?.isAttachedTo(connection.id)) {
+          session.write(message.data);
+        }
         break;
       }
       case 'resize': {

@@ -1,7 +1,9 @@
 # Browser QA record
 
-Manual browser QA of the production build, plus the automated checks used to guard the
-defects it found. This records results only; it does not add runtime dependencies.
+Manual browser QA of the production build from an earlier pass, plus automated checks
+from the current tree. The browser scenarios were not rerun for the current review, so
+they describe the build at that time. This records results only; it does not add runtime
+dependencies.
 
 ## Environment
 
@@ -62,15 +64,20 @@ By design, a server restart does not preserve live sessions. Restored panes appe
   `exactOptionalPropertyTypes`.
 - Type-aware ESLint with zero warnings.
 - Vitest, including real-PTY backend/process-group cleanup tests, controller and logout
-  security tests, ordered mutations, and jsdom xterm search regression.
-- Final run: **53 tests passed across 13 files**.
+  security tests, ordered mutations, bounded snapshot fallback and Retry handling,
+  Unicode-safe output chunking, login rate limiting, restored split constraints, and
+  jsdom xterm search regression.
+- Final run: **63 tests passed across 15 files**.
 - Production Vite client build and Node server build.
 
-Known non-blocking build warnings: the client bundle is about 771 kB raw (218 kB gzip),
-above Vite's chunk-size advisory, and Rollup reports upstream pure-annotation warnings.
+The current review found no P0/P1 blockers. Known non-blocking build warnings: the client
+bundle is about 772 kB raw (218 kB gzip), above Vite's chunk-size advisory, and Rollup
+reports upstream pure-annotation warnings.
 
 ## Not covered
 
+- Input during a pending snapshot and the pane retry overlay in a browser.
+- Persistent serializer failure and cleanup of separate job-control groups.
 - Reverse-proxy TLS and public-host deployment.
 - Non-Linux hosts.
 - Multiple operators or user accounts.

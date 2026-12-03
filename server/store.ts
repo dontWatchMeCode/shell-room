@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { chmod, copyFile, mkdir, open, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
-import type { LayoutNode } from '../shared/layout.js';
 import { collectPaneIds, findLeaf, layoutMatchesPaneSet } from '../shared/layout.js';
 import type { PersistedState, Workspace } from '../shared/protocol.js';
 import { persistedStateSchema } from '../shared/protocol.js';
@@ -178,8 +177,4 @@ export function findWorkspace(state: PersistedState, workspaceId: string): Works
 
 export function hasPane(state: PersistedState, paneId: string): boolean {
   return state.workspaces.some((workspace) => findLeaf(workspace.layout, paneId) !== null);
-}
-
-export function layoutContainsPane(layout: LayoutNode, paneId: string): boolean {
-  return findLeaf(layout, paneId) !== null;
 }

@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import serializePkg from '@xterm/addon-serialize';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApplication } from '../server/application.js';
 import { collectPaneIds, collectSplitIds } from '../shared/layout.js';
 import { stateResponseSchema } from '../shared/protocol.js';
@@ -8,7 +9,6 @@ import {
   connectController,
   login,
   startTestApplication,
-  TEST_SECRET,
   WsTestClient,
   type AuthCredentials,
   type TestApplication,
@@ -61,6 +61,7 @@ describe('authentication and HTTP hardening', () => {
   it('rejects unauthenticated API access', async () => {
     const response = await fetch(`${test.baseUrl}/api/state`);
     expect(response.status).toBe(401);
+    expect(response.headers.has('set-cookie')).toBe(false);
     const body: unknown = await response.json();
     expect(body).toMatchObject({ error: 'Authentication required' });
   });
@@ -68,10 +69,11 @@ describe('authentication and HTTP hardening', () => {
   it('rejects an incorrect secret', async () => {
     const response = await fetch(`${test.baseUrl}/api/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', origin: test.baseUrl },
+      headers: { 'content-type': 'application/json', origin: test.baseUrl, cookie: credentials.cookie },
       body: JSON.stringify({ secret: 'wrong-secret' }),
     });
     expect(response.status).toBe(401);
+    expect(response.headers.has('set-cookie')).toBe(false);
   });
 
   it('accepts the operator secret and exposes the CSRF token to the session', async () => {
@@ -152,13 +154,30 @@ describe('authentication and HTTP hardening', () => {
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
-  it('rejects the wrong secret with a rate limiter key that does not leak the secret', async () => {
-    const response = await fetch(`${test.baseUrl}/api/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: test.baseUrl },
-      body: JSON.stringify({ secret: TEST_SECRET }),
-    });
+  it('reports an absent session without changing cookies', async () => {
+    const response = await fetch(`${test.baseUrl}/api/session`);
     expect(response.status).toBe(200);
+    expect(response.headers.has('set-cookie')).toBe(false);
+    expect(await response.json()).toEqual({ authenticated: false });
+  });
+
+  it('returns a retry delay after the login failure allowance is exhausted', async () => {
+    const isolated = await startTestApplication();
+    try {
+      const attempt = () => fetch(`${isolated.baseUrl}/api/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: isolated.baseUrl },
+        body: JSON.stringify({ secret: 'wrong-secret' }),
+      });
+      for (let count = 0; count < 10; count += 1) {
+        expect((await attempt()).status).toBe(401);
+      }
+      const blocked = await attempt();
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get('retry-after')).toBe('600');
+    } finally {
+      await isolated.close();
+    }
   });
 });
 
@@ -347,6 +366,20 @@ describe('terminal sessions, reconnect, and takeover', () => {
     client.send({ type: 'attach', paneId });
     const snapshot = await client.next((message) => message.type === 'snapshot' && message.paneId === paneId);
     expect(snapshot.type === 'snapshot' ? snapshot.state.status : null).toBe('running');
+
+    const serializer = vi.spyOn(serializePkg.SerializeAddon.prototype, 'serialize')
+      .mockImplementation(() => { throw new Error('test serializer unavailable'); });
+    try {
+      client.send({ type: 'attach', paneId });
+      const failure = await client.next((message) => message.type === 'error');
+      expect(failure).toMatchObject({ code: 'snapshot-unavailable', paneId });
+      client.send({ type: 'input', paneId, data: 'exit\r' });
+    } finally {
+      serializer.mockRestore();
+    }
+    client.send({ type: 'attach', paneId });
+    const recovered = await client.next((message) => message.type === 'snapshot' && message.paneId === paneId);
+    expect(recovered).toMatchObject({ state: { status: 'running' } });
 
     client.send({ type: 'resize', paneId, cols: 100, rows: 30 });
     client.send({ type: 'input', paneId, data: "printf 'marker-one\\n'\r" });

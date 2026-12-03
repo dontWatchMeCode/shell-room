@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { constantTimeEqual } from './secureCompare.js';
 
 export const SESSION_COOKIE_NAME = 'wt_session';
 
@@ -11,14 +12,6 @@ export interface AuthSession {
 interface StoredSession {
   csrfToken: string;
   expiresAt: number;
-}
-
-function hash(value: string): Buffer {
-  return createHash('sha256').update(value, 'utf8').digest();
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  return timingSafeEqual(hash(left), hash(right));
 }
 
 function randomToken(bytes: number): string {
@@ -172,17 +165,24 @@ export class LoginLimiter {
   private readonly limit: number;
   private readonly windowMs: number;
 
-  constructor(limit = 10, windowMs = 10 * 60 * 1000) {
+  constructor(limit = 10, windowMs = 10 * 60 * 1000, private readonly maxKeys = 4096) {
     this.limit = limit;
     this.windowMs = windowMs;
   }
 
   isBlocked(key: string): boolean {
+    const now = performance.now();
+    for (const [address, entry] of this.attempts) {
+      if (entry.resetAt > now) {
+        break;
+      }
+      this.attempts.delete(address);
+    }
     const attempt = this.attempts.get(key);
     if (attempt === undefined) {
-      return false;
+      return this.attempts.size >= this.maxKeys;
     }
-    if (attempt.resetAt <= Date.now()) {
+    if (attempt.resetAt <= now) {
       this.attempts.delete(key);
       return false;
     }
@@ -190,9 +190,13 @@ export class LoginLimiter {
   }
 
   recordFailure(key: string): void {
-    const now = Date.now();
+    const now = performance.now();
     const attempt = this.attempts.get(key);
     if (attempt === undefined || attempt.resetAt <= now) {
+      if (attempt === undefined && this.attempts.size >= this.maxKeys) {
+        return;
+      }
+      this.attempts.delete(key);
       this.attempts.set(key, { count: 1, resetAt: now + this.windowMs });
       return;
     }

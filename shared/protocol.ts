@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import type { LayoutLeaf, LayoutNode, LayoutSplit } from './layout.js';
-import { MAX_LAYOUT_DEPTH, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO } from './layout.js';
+import { layoutDepth, MAX_LAYOUT_DEPTH, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO } from './layout.js';
 
 export const paneIdSchema = z.string().regex(/^p_[0-9a-f]{12}$/);
 export const workspaceIdSchema = z.string().regex(/^w_[0-9a-f]{12}$/);
 export const splitIdSchema = z.string().regex(/^s_[0-9a-f]{12}$/);
-export const paneIdListSchema = z.array(paneIdSchema).max(64);
 
 export const workspaceNameSchema = z
   .string()
@@ -29,18 +28,7 @@ export const layoutSplitSchema: z.ZodType<LayoutSplit> = z.strictObject({
 
 export const layoutNodeSchema: z.ZodType<LayoutNode> = z
   .lazy(() => z.union([layoutLeafSchema, layoutSplitSchema]))
-  .refine((node) => {
-    let depth = 0;
-    const visit = (current: LayoutNode, currentDepth: number): number => {
-      depth = Math.max(depth, currentDepth);
-      if (current.type === 'leaf') {
-        return currentDepth;
-      }
-      return Math.max(visit(current.children[0], currentDepth + 1), visit(current.children[1], currentDepth + 1));
-    };
-    visit(node, 1);
-    return depth <= MAX_LAYOUT_DEPTH;
-  }, 'Layout is too deeply nested');
+  .refine((node) => layoutDepth(node) <= MAX_LAYOUT_DEPTH, 'Layout is too deeply nested');
 
 export const workspaceSchema = z.strictObject({
   id: workspaceIdSchema,
@@ -148,10 +136,13 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+export const MAX_SNAPSHOT_CHARS = 8_000_000;
+export const MAX_OUTPUT_CHARS = 2_000_000;
+
 export const snapshotMessageSchema = z.strictObject({
   type: z.literal('snapshot'),
   paneId: paneIdSchema,
-  data: z.string().max(8_000_000),
+  data: z.string().max(MAX_SNAPSHOT_CHARS),
   cols: z.number().int().min(20).max(500),
   rows: z.number().int().min(5).max(300),
   state: paneSessionStateSchema,
@@ -159,7 +150,7 @@ export const snapshotMessageSchema = z.strictObject({
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   snapshotMessageSchema,
-  z.strictObject({ type: z.literal('output'), paneId: paneIdSchema, data: z.string().max(2_000_000) }),
+  z.strictObject({ type: z.literal('output'), paneId: paneIdSchema, data: z.string().max(MAX_OUTPUT_CHARS) }),
   z.strictObject({ type: z.literal('exit'), paneId: paneIdSchema, state: paneSessionStateSchema }),
   z.strictObject({ type: z.literal('session-closed'), paneId: paneIdSchema }),
   z.strictObject({ type: z.literal('controller'), token: z.string().min(16).max(256) }),
@@ -173,23 +164,6 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 
-export interface SnapshotMessage {
-  type: 'snapshot';
-  paneId: string;
-  data: string;
-  cols: number;
-  rows: number;
-  state: PaneSessionState;
-}
-
-export interface OutputMessage {
-  type: 'output';
-  paneId: string;
-  data: string;
-}
-
-export interface ExitMessage {
-  type: 'exit';
-  paneId: string;
-  state: PaneSessionState;
-}
+export type SnapshotMessage = Extract<ServerMessage, { type: 'snapshot' }>;
+export type OutputMessage = Extract<ServerMessage, { type: 'output' }>;
+export type ExitMessage = Extract<ServerMessage, { type: 'exit' }>;

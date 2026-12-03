@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ServerMessage } from '../shared/protocol.js';
 import { SessionManager } from '../server/sessions.js';
 
@@ -81,7 +81,27 @@ afterEach(async () => {
 });
 
 describe('process group cleanup', () => {
-  it('SIGKILLs a HUP-ignoring descendant after the shell leader has exited', async () => {
+  it('does not signal a retained pane after its shell and group are gone', async () => {
+    const { manager, directory } = await makeManager();
+    cleanup.push(async () => {
+      await manager.shutdown();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const session = manager.start(paneId);
+    session.write('exit\r');
+    await waitFor(() => session.state().status === 'exited');
+
+    const kill = vi.spyOn(process, 'kill');
+    try {
+      manager.close(paneId);
+      await session.whenTerminated();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      kill.mockRestore();
+    }
+  });
+
+  it('cleans up a HUP-ignoring descendant on shell exit while retaining the pane', async () => {
     const { manager, directory } = await makeManager();
     cleanup.push(async () => {
       await manager.shutdown();
@@ -92,11 +112,10 @@ describe('process group cleanup', () => {
 
     session.write('exit\r');
     await waitFor(() => session.state().status === 'exited');
-    expect(processAlive(childPid)).toBe(true);
-
+    await waitFor(() => !processAlive(childPid));
+    expect(manager.state(paneId).status).toBe('exited');
     manager.close(paneId);
     await session.whenTerminated();
-    await waitFor(() => !processAlive(childPid));
   });
 
   it('still cleans a session closed immediately before shutdown', async () => {

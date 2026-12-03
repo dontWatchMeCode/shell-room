@@ -17,7 +17,6 @@ export interface PaneTreeActions {
 interface PaneTreeProps extends PaneTreeActions {
   node: LayoutNode;
   focusedPaneId: string;
-  zoomedPaneId: string | null;
   canClose: boolean;
   mutationsDisabled: boolean;
   syncNonce: number;
@@ -35,20 +34,9 @@ function childId(node: LayoutNode): string {
 
 function SplitView({
   node,
-  focusedPaneId,
-  zoomedPaneId,
-  canClose,
-  mutationsDisabled,
-  syncNonce,
-  connection,
-  paneLabels,
-  onFocus,
-  onSplit,
-  onToggleZoom,
-  onRequestClose,
-  onRestart,
-  onRatioChange,
+  ...paneProps
 }: SplitViewProps) {
+  const { mutationsDisabled, syncNonce, onRatioChange } = paneProps;
   const groupRef = useGroupRef();
   const appliedRatio = useRef(node.ratio);
   const seenSyncNonce = useRef(syncNonce);
@@ -58,6 +46,7 @@ function SplitView({
   const leftId = childId(left);
   const rightId = childId(right);
   const leftPercent = node.ratio * 100;
+  const minPanelSize = `${MIN_SPLIT_RATIO * 100}%`;
 
   useEffect(() => {
     const forced = seenSyncNonce.current !== syncNonce;
@@ -121,44 +110,12 @@ function SplitView({
         onRatioChange(node.id, ratio);
       }}
     >
-      <Panel id={leftId} minSize="10%" className="pane-panel">
-        <PaneTree
-          key={leftId}
-          node={left}
-          focusedPaneId={focusedPaneId}
-          zoomedPaneId={zoomedPaneId}
-          canClose={canClose}
-          mutationsDisabled={mutationsDisabled}
-          syncNonce={syncNonce}
-          connection={connection}
-          paneLabels={paneLabels}
-          onFocus={onFocus}
-          onSplit={onSplit}
-          onToggleZoom={onToggleZoom}
-          onRequestClose={onRequestClose}
-          onRestart={onRestart}
-          onRatioChange={onRatioChange}
-        />
+      <Panel id={leftId} minSize={minPanelSize} className="pane-panel">
+        <PaneTree {...paneProps} key={leftId} node={left} />
       </Panel>
       <Separator className={`pane-separator pane-separator-${node.axis}`} />
-      <Panel id={rightId} minSize="10%" className="pane-panel">
-        <PaneTree
-          key={rightId}
-          node={right}
-          focusedPaneId={focusedPaneId}
-          zoomedPaneId={zoomedPaneId}
-          canClose={canClose}
-          mutationsDisabled={mutationsDisabled}
-          syncNonce={syncNonce}
-          connection={connection}
-          paneLabels={paneLabels}
-          onFocus={onFocus}
-          onSplit={onSplit}
-          onToggleZoom={onToggleZoom}
-          onRequestClose={onRequestClose}
-          onRestart={onRestart}
-          onRatioChange={onRatioChange}
-        />
+      <Panel id={rightId} minSize={minPanelSize} className="pane-panel">
+        <PaneTree {...paneProps} key={rightId} node={right} />
       </Panel>
     </Group>
   );
@@ -173,7 +130,7 @@ export function PaneTree(props: PaneTreeProps) {
         paneId={node.paneId}
         label={props.paneLabels[node.paneId] ?? 'Pane'}
         focused={props.focusedPaneId === node.paneId}
-        zoomed={props.zoomedPaneId === node.paneId}
+        zoomed={false}
         canClose={props.canClose}
         mutationsDisabled={props.mutationsDisabled}
         connection={props.connection}
@@ -196,16 +153,5 @@ export function PaneTree(props: PaneTreeProps) {
     );
   }
 
-  return (
-    <SplitView
-      {...props}
-      node={node}
-      onFocus={props.onFocus}
-      onSplit={props.onSplit}
-      onToggleZoom={props.onToggleZoom}
-      onRequestClose={props.onRequestClose}
-      onRestart={props.onRestart}
-      onRatioChange={props.onRatioChange}
-    />
-  );
+  return <SplitView {...props} node={node} />;
 }

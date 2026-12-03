@@ -84,10 +84,6 @@ export class TerminalService {
     return hasPane(this.store.state, paneId);
   }
 
-  workspaceForPane(paneId: string): Workspace | undefined {
-    return this.store.state.workspaces.find((workspace) => findLeaf(workspace.layout, paneId) !== null);
-  }
-
   sessionForPane(paneId: string): TerminalSession | undefined {
     return this.sessions.get(paneId);
   }
