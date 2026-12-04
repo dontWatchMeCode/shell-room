@@ -54,6 +54,7 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   busy?: boolean;
   danger?: boolean;
+  focusConfirm?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -65,9 +66,22 @@ export function ConfirmDialog({
   confirmLabel,
   busy = false,
   danger = false,
+  focusConfirm = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const focusedOnOpen = useRef(false);
+
+  useEffect(() => {
+    if (!open) {
+      focusedOnOpen.current = false;
+    } else if (focusConfirm && !busy && !focusedOnOpen.current) {
+      focusedOnOpen.current = true;
+      confirmRef.current?.focus();
+    }
+  }, [open, focusConfirm, busy]);
+
   return (
     <Modal open={open} title={title} onClose={onCancel} className="modal-confirm">
       <p className="modal-copy">{message}</p>
@@ -80,7 +94,8 @@ export function ConfirmDialog({
           className={danger ? 'btn btn-danger' : 'btn btn-primary'}
           onClick={onConfirm}
           disabled={busy}
-          autoFocus
+          ref={confirmRef}
+          autoFocus={!focusConfirm}
         >
           {busy ? 'Working…' : confirmLabel}
         </button>

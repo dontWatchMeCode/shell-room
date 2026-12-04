@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { z } from 'zod';
@@ -11,6 +11,7 @@ import { HttpError } from './errors.js';
 import { renderLoginPage } from './loginPage.js';
 import type { TerminalService } from './service.js';
 import { resolveStaticPath, serveStaticFile } from './static.js';
+import { THEME_BOOT_SCRIPT } from '../shared/themes.js';
 import {
   closePaneRequestSchema,
   createWorkspaceRequestSchema,
@@ -71,10 +72,12 @@ function buildConnectSources(config: AppConfig): string[] {
   return [...sources];
 }
 
+const THEME_BOOT_SCRIPT_HASH = `'sha256-${createHash('sha256').update(THEME_BOOT_SCRIPT).digest('base64')}'`;
+
 export function appContentSecurityPolicy(config: AppConfig): string {
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self' ${THEME_BOOT_SCRIPT_HASH}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
@@ -461,7 +464,7 @@ export function createHttpHandler(context: HttpContext) {
           sendJson(
             res,
             200,
-            await context.service.closePane(workspaceId, paneId, body.focusedPaneId),
+            await context.service.closePane(workspaceId, paneId, body),
           );
           return;
         }

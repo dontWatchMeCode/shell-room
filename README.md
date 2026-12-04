@@ -8,9 +8,11 @@ server host and exposes them through a tiling browser UI.
 - Reconnect after refresh or network loss with a serialized terminal snapshot.
 - Workspace and layout persistence with validated JSON state.
 - One controlling browser connection; another tab can take over explicitly.
-- Search, copy/paste, pane zoom, focus movement, exit status, and explicit restart.
+- Search, copy/paste, pane zoom, focus movement, exit status, automatic close of exited
+  panes when another remains, and explicit restart.
 - Bounded output queues and scrollback, flow control, and process-group cleanup.
 - Loopback-first security with cookie auth, origin/host checks, CSRF, and CSP.
+- Twelve light and dark themes for the UI and terminal, following the system or a fixed mode.
 
 ## Requirements
 
@@ -88,16 +90,27 @@ input are never written to disk.
 
 - Create workspaces in the sidebar; rename inline with the pencil action; delete with confirmation.
 - Split the focused pane to the right or downward; drag dividers to resize.
-- Click a pane to focus it. Focus is shown with the blue outline.
+- Click a pane to focus it. Focus is shown with an outline in the theme's accent color.
+- Pane headers show compact `[N]` labels; their accessible names remain `Pane N`.
 - Zoom the focused pane to fill the workspace; restore with the same button.
 - Search uses the focused pane's search control.
-- Exited or stopped panes keep their last screen and offer an explicit **Restart** action.
-- Closing a pane or deleting a workspace asks for confirmation and signals termination of
-  the managed shell process group. Closing the browser does not terminate shells.
+- The palette button in the top bar picks Light, Dark, or System mode and a theme per mode.
+  The choice is stored in the browser and applied before first paint.
+- After a server restart, restored panes start fresh shells when first opened. A live
+  shell exit, at any status code, closes its pane automatically when the workspace has
+  another pane; the workspace is never deleted. The last pane keeps its final output and a
+  **Restart** action, as does a pane that exited before you reattach.
+- Manually closing a pane or deleting a workspace asks for confirmation and signals termination of
+  the managed shell process group. The close pane dialog focuses **Close pane** once it
+  opens and is enabled; Enter confirms and Escape cancels. Closing the browser does not
+  terminate shells.
 
 ### Keyboard shortcuts
 
 These are handled before the terminal receives the key. Avoid browser-reserved shortcuts.
+Change, clear, or reset any of them under **Settings** (the cog in the top bar); bindings
+must include Ctrl, Alt, or Meta, or use F1–F12. Assigning a combination already in use
+moves it to the new action. Bindings are stored in the browser. Defaults:
 
 | Shortcut | Action |
 | --- | --- |
@@ -111,6 +124,11 @@ These are handled before the terminal receives the key. Avoid browser-reserved s
 | `Alt+Shift+1…9` | Switch workspace by sidebar order |
 | `Ctrl+Shift+C` | Copy terminal selection |
 | `Ctrl+Shift+V` | Paste into the terminal |
+
+Not configurable:
+
+| Shortcut | Action |
+| --- | --- |
 | `Enter` / `Shift+Enter` | Search next / previous (in search field) |
 | `Escape` | Close search |
 
@@ -171,8 +189,8 @@ snapshots, reconnect, process survival, takeover, malformed messages, restart, a
 security rejection paths. Regression coverage includes HUP-ignoring child cleanup,
 retained exited panes, controller capabilities, logout revocation including a lost logout
 response, ordered mutations, bounded snapshots and Unicode-safe output chunks, login rate
-limiting, restored split constraints, and jsdom xterm search. The latest validated suite
-has 63 tests across 15 files.
+limiting, restored split constraints, pane exit handling, and jsdom xterm search. The
+latest validated suite has 86 tests across 20 files.
 Browser QA results are recorded in [docs/QA.md](docs/QA.md).
 
 The production build emits non-blocking warnings: the client bundle is about 772 kB raw
@@ -198,8 +216,9 @@ owns rendering. Every mounted terminal subscribes to its pane; unmounting detach
 client but leaves the PTY and headless screen running. Reattaching waits for all queued
 output to be parsed before serializing a snapshot, then forwards later output in order.
 Snapshots reduce scrollback as needed to fit the 8,000,000-character cap. If no snapshot
-can be serialized, the pane shows a **Retry pane** action and accepts no input until a
-snapshot applies. If retries keep failing, open another pane or workspace to continue.
+can be serialized, the pane shows the error and a **Retry pane** action, and accepts no
+input until a snapshot applies. Retry is manual; the pane does not retry on its own. If
+retries keep failing, open another pane or workspace to continue.
 To close the failed pane without deleting its workspace, split it first if it is the
 only pane. Closing it terminates the managed shell process group on a best-effort basis.
 
@@ -207,7 +226,7 @@ only pane. Closing it terminates the managed shell process group on a best-effor
 
 - Linux-first; Windows and macOS are not validated.
 - Shell processes survive browser refresh and network loss, but not a server restart.
-  Restored panes show **stopped** and require an explicit restart.
+  Layouts are restored, but each reopened pane starts a fresh shell without prior scrollback.
 - Process-group cleanup is best effort and bounded. It does not reach jobs that moved into
   a separate job-control group, and a small race remains between checking that the group
   exists and signaling it.

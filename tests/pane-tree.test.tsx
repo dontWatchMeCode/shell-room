@@ -32,6 +32,7 @@ const actions = {
   onToggleZoom: vi.fn(),
   onRequestClose: vi.fn(),
   onRestart: vi.fn(),
+  onExited: vi.fn(),
   onRatioChange: vi.fn(),
 };
 

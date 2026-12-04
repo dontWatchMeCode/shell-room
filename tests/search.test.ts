@@ -2,7 +2,8 @@
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
 import { describe, expect, it } from 'vitest';
-import { SEARCH_OPTIONS, TERMINAL_OPTIONS } from '../src/terminalConfig.js';
+import { requireTheme } from '../shared/themes.js';
+import { TERMINAL_OPTIONS, searchOptions } from '../src/terminalConfig.js';
 
 function write(terminal: Terminal, data: string): Promise<void> {
   return new Promise((resolve) => {
@@ -28,7 +29,7 @@ describe('terminal search', () => {
 
     try {
       await write(terminal, 'BROWSER_OK\r\nPID=40455\r\n');
-      const found = searchAddon.findNext('BROWSER_OK', SEARCH_OPTIONS);
+      const found = searchAddon.findNext('BROWSER_OK', searchOptions(requireTheme('daybreak')));
       expect(found).toBe(true);
       expect(result).toEqual({ index: 0, count: 1 });
     } finally {

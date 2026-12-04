@@ -1,54 +1,56 @@
+import { THEME_BOOT_SCRIPT, themeStyleSheet } from '../shared/themes.js';
+
 export function renderLoginPage(nonce: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
 <title>Unlock terminal</title>
+<script nonce="${nonce}">${THEME_BOOT_SCRIPT}</script>
+<style nonce="${nonce}">${themeStyleSheet()}</style>
 <style nonce="${nonce}">
-  :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
     display: grid;
     place-items: center;
-    background: #151c29;
-    color: #b6c8dc;
-    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--background);
+    color: var(--foreground);
+    font: 13px/1.5 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     padding: 24px;
   }
-  main { width: min(100%, 340px); }
-  h1 { margin: 0 0 4px; font-size: 17px; font-weight: 600; color: #e3ecf5; letter-spacing: -0.01em; }
-  p { margin: 0 0 22px; color: #8499af; font-size: 13px; }
-  label { display: block; margin-bottom: 6px; font-size: 12px; color: #94a9bf; }
+  main { width: min(100%, 360px); padding: 22px; background: var(--card); border: 1px solid var(--border); }
+  h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--heading); }
+  p { margin: 0 0 20px; color: var(--muted-foreground); font-size: 12px; }
+  label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted-foreground); }
   input {
     width: 100%;
-    padding: 9px 11px;
-    border: 1px solid #33445a;
-    border-radius: 5px;
-    background: #1b2534;
-    color: #e3ecf5;
+    padding: 8px 10px;
+    border: 1px solid var(--input);
+    border-radius: 0;
+    background: var(--background);
+    color: var(--heading);
     font: inherit;
     outline: none;
   }
-  input:focus-visible { border-color: #78a9de; box-shadow: 0 0 0 1px #78a9de; }
+  input:focus-visible { border-color: var(--primary); outline: 1px solid var(--primary); }
   button {
     width: 100%;
     margin-top: 12px;
-    padding: 9px 12px;
-    border: 1px solid #3f6690;
-    border-radius: 5px;
-    background: #294f76;
-    color: #eaf2fa;
+    padding: 8px 12px;
+    border: 1px solid var(--primary);
+    border-radius: 0;
+    background: var(--primary);
+    color: var(--primary-foreground);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
   }
-  button:hover { background: #305c88; }
-  button:focus-visible { outline: 2px solid #78a9de; outline-offset: 2px; }
+  button:hover { filter: brightness(1.08); }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   button:disabled { opacity: 0.6; cursor: wait; }
-  #error { min-height: 20px; margin: 12px 0 0; color: #dcae70; font-size: 12px; }
+  #error { min-height: 20px; margin: 12px 0 0; color: var(--destructive); font-size: 12px; }
 </style>
 </head>
 <body>

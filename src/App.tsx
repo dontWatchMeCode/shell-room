@@ -9,6 +9,7 @@ import type { StateResponse, Workspace } from '../shared/protocol.js';
 import { ApiClient, UnauthorizedError } from './api.js';
 import { ConnectionManager, type ConnectionState } from './connection.js';
 import { SerialQueue } from './serialQueue.js';
+import { getShortcuts, matchShortcut, WORKSPACE_SHORTCUTS } from './shortcuts.js';
 import { LoginScreen } from './components/LoginScreen.js';
 import { ConfirmDialog, Modal } from './components/Modal.js';
 import { PaneTree } from './components/PaneTree.js';
@@ -378,6 +379,22 @@ export default function App() {
     [activeWorkspace, canClosePane, paneLabels],
   );
 
+  const closeExitedPane = useCallback(
+    (workspaceId: string, paneId: string): void => {
+      if (!isControlled()) {
+        return;
+      }
+      setDialog((current) =>
+        current?.kind === 'close-pane' && current.paneId === paneId ? null : current,
+      );
+      void applyMutation(
+        () => api.closePane(workspaceId, paneId, { onlyIfExited: true }),
+        'close',
+      );
+    },
+    [api, applyMutation, isControlled],
+  );
+
   const toggleZoom = useCallback(
     (paneId: string): void => {
       setZoomedPaneId((current) => (current === paneId ? null : paneId));
@@ -431,10 +448,8 @@ export default function App() {
     confirmInFlight.current = true;
     try {
       if (dialog.kind === 'close-pane') {
-        const focusedPaneId = state?.workspaces.find((workspace) => workspace.id === dialog.workspaceId)
-          ?.focusedPaneId;
         const next = await applyMutation(
-          () => api.closePane(dialog.workspaceId, dialog.paneId, focusedPaneId),
+          () => api.closePane(dialog.workspaceId, dialog.paneId),
           'close',
         );
         if (next !== null) {
@@ -457,102 +472,82 @@ export default function App() {
     }
 
     const handler = (event: KeyboardEvent): void => {
-      if (
-        !event.altKey ||
-        !event.shiftKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.repeat
-      ) {
-        return;
-      }
-      if (document.querySelector('dialog[open]') !== null) {
+      if (event.repeat || document.querySelector('dialog[open]') !== null) {
         return;
       }
       const target = event.target;
       if (target instanceof HTMLElement && target.closest('[data-shortcut-ignore]') !== null) {
         return;
       }
-      const key = event.key.toLowerCase();
+      const action = matchShortcut(event, getShortcuts());
+      if (action === null || action === 'search' || action === 'copy' || action === 'paste') {
+        return;
+      }
       const workspaceId = activeWorkspace.id;
-      let handled = true;
-
-      switch (key) {
-        case 's':
+      const focusAdjacent = (direction: 'left' | 'down' | 'up' | 'right'): void => {
+        setZoomedPaneId(null);
+        const next = findAdjacentPane(activeWorkspace.layout, activeWorkspace.focusedPaneId, direction);
+        if (next !== null) {
+          focusPane(workspaceId, next);
+        }
+      };
+      switch (action) {
+        case 'splitRight':
           if (mutationsEnabled) {
             splitPane(workspaceId, activeWorkspace.focusedPaneId, 'row');
           }
           break;
-        case 'v':
+        case 'splitDown':
           if (mutationsEnabled) {
             splitPane(workspaceId, activeWorkspace.focusedPaneId, 'column');
           }
           break;
-        case 'w':
+        case 'closePane':
           if (mutationsEnabled) {
             requestClosePane(activeWorkspace.focusedPaneId);
           }
           break;
-        case 'z':
+        case 'toggleZoom':
           if (mutationsEnabled) {
             toggleZoom(activeWorkspace.focusedPaneId);
           }
           break;
-        case 'h': {
-          setZoomedPaneId(null);
-          const next = findAdjacentPane(activeWorkspace.layout, activeWorkspace.focusedPaneId, 'left');
-          if (next !== null) {
-            focusPane(workspaceId, next);
-          }
+        case 'focusLeft':
+          focusAdjacent('left');
           break;
-        }
-        case 'j': {
-          setZoomedPaneId(null);
-          const next = findAdjacentPane(activeWorkspace.layout, activeWorkspace.focusedPaneId, 'down');
-          if (next !== null) {
-            focusPane(workspaceId, next);
-          }
+        case 'focusDown':
+          focusAdjacent('down');
           break;
-        }
-        case 'k': {
-          setZoomedPaneId(null);
-          const next = findAdjacentPane(activeWorkspace.layout, activeWorkspace.focusedPaneId, 'up');
-          if (next !== null) {
-            focusPane(workspaceId, next);
-          }
+        case 'focusUp':
+          focusAdjacent('up');
           break;
-        }
-        case 'l': {
-          setZoomedPaneId(null);
-          const next = findAdjacentPane(activeWorkspace.layout, activeWorkspace.focusedPaneId, 'right');
-          if (next !== null) {
-            focusPane(workspaceId, next);
-          }
+        case 'focusRight':
+          focusAdjacent('right');
           break;
-        }
-        case 'n':
+        case 'newWorkspace':
           if (mutationsEnabled) {
             createWorkspace();
           }
           break;
-        default: {
-          const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-          if (digit !== undefined && state !== null) {
-            const workspace = state.workspaces[Number(digit) - 1];
-            if (workspace !== undefined && workspace.id !== workspaceId && mutationsEnabled) {
-              setZoomedPaneId(null);
-              void applyMutation(() => api.activateWorkspace(workspace.id), 'activate');
-            }
-          } else {
-            handled = false;
+        case 'workspace1':
+        case 'workspace2':
+        case 'workspace3':
+        case 'workspace4':
+        case 'workspace5':
+        case 'workspace6':
+        case 'workspace7':
+        case 'workspace8':
+        case 'workspace9': {
+          const workspace = state?.workspaces[WORKSPACE_SHORTCUTS.indexOf(action)];
+          if (workspace !== undefined && workspace.id !== workspaceId && mutationsEnabled) {
+            setZoomedPaneId(null);
+            void applyMutation(() => api.activateWorkspace(workspace.id), 'activate');
           }
         }
       }
 
-      if (handled) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
     };
 
     window.addEventListener('keydown', handler, true);
@@ -690,6 +685,9 @@ export default function App() {
                 onRestart={() => {
                   restartPane(activeWorkspace.id, validZoomedPaneId);
                 }}
+                onExited={() => {
+                  closeExitedPane(activeWorkspace.id, validZoomedPaneId);
+                }}
               />
             ) : (
               <PaneTree
@@ -712,6 +710,9 @@ export default function App() {
                 onRestart={(paneId) => {
                   restartPane(activeWorkspace.id, paneId);
                 }}
+                onExited={(paneId) => {
+                  closeExitedPane(activeWorkspace.id, paneId);
+                }}
                 onRatioChange={(splitId, ratio) => {
                   updateRatio(activeWorkspace.id, splitId, ratio);
                 }}
@@ -730,6 +731,7 @@ export default function App() {
             : ''
         }
         confirmLabel="Close pane"
+        focusConfirm
         busy={!mutationsEnabled || pendingMutations > 0}
         danger
         onConfirm={() => {

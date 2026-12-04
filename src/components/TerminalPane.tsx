@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { PaneSessionState } from '../../shared/protocol.js';
 import type { ConnectionManager } from '../connection.js';
-import { SEARCH_OPTIONS, TERMINAL_OPTIONS } from '../terminalConfig.js';
+import { TERMINAL_OPTIONS, searchOptions, terminalTheme } from '../terminalConfig.js';
+import { getShortcuts, matchShortcut, shortcutTitle, useShortcuts } from '../shortcuts.js';
+import { useTheme } from '../theme.js';
+import { useSettledValue } from '../useSettledValue.js';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -20,6 +23,8 @@ import {
 
 type PaneStatus = PaneSessionState['status'] | 'connecting';
 
+const isConnecting = (status: PaneStatus): boolean => status === 'connecting';
+
 function statusLabel(status: PaneStatus, exitCode: number | null): string {
   switch (status) {
     case 'connecting':
@@ -31,6 +36,12 @@ function statusLabel(status: PaneStatus, exitCode: number | null): string {
     case 'stopped':
       return 'stopped';
   }
+}
+
+/** Shows "Pane 2" as "[2]" in the header; accessible names keep the full label. */
+function compactPaneLabel(label: string): string {
+  const number = /^Pane (\d+)$/.exec(label)?.[1];
+  return number === undefined ? label : `[${number}]`;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -50,6 +61,7 @@ interface TerminalPaneProps {
   onToggleZoom: () => void;
   onRequestClose: () => void;
   onRestart: () => void;
+  onExited: () => void;
 }
 
 export function TerminalPane({
@@ -65,6 +77,7 @@ export function TerminalPane({
   onToggleZoom,
   onRequestClose,
   onRestart,
+  onExited,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -82,6 +95,10 @@ export function TerminalPane({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchResult, setSearchResult] = useState({ index: -1, count: 0 });
+  const shownStatus = useSettledValue<PaneStatus>(status, isConnecting);
+  const { theme } = useTheme();
+  const shortcuts = useShortcuts();
+  const handleExited = useEffectEvent(onExited);
 
   focusedRef.current = focused;
 
@@ -144,15 +161,15 @@ export function TerminalPane({
     });
 
     terminal.attachCustomKeyEventHandler((event) => {
-      if (event.type !== 'keydown' || !event.ctrlKey || !event.shiftKey) {
+      if (event.type !== 'keydown') {
         return true;
       }
-      const key = event.key.toLowerCase();
-      if (key === 'c' && terminal.hasSelection()) {
+      const action = matchShortcut(event, getShortcuts());
+      if (action === 'copy' && terminal.hasSelection()) {
         void navigator.clipboard.writeText(terminal.getSelection()).catch(() => undefined);
         return false;
       }
-      if (key === 'v') {
+      if (action === 'paste') {
         void navigator.clipboard
           .readText()
           .then((text) => {
@@ -196,6 +213,7 @@ export function TerminalPane({
         setStatus(message.state.status);
         setExitCode(message.state.exitCode);
         setSignal(message.state.signal);
+        handleExited();
       },
       onClosed: () => {
         snapshotAppliedRef.current = false;
@@ -228,6 +246,14 @@ export function TerminalPane({
   }, [connection, paneId]);
 
   useEffect(() => {
+    const terminal = terminalRef.current;
+    if (terminal !== null) {
+      terminal.options.theme = terminalTheme(theme);
+    }
+    // Re-run after the terminal is recreated for a new pane or connection.
+  }, [connection, paneId, theme]);
+
+  useEffect(() => {
     if (focused && !searchOpen) {
       terminalRef.current?.focus();
     }
@@ -251,7 +277,7 @@ export function TerminalPane({
       if (target instanceof HTMLElement && target.closest('[data-shortcut-ignore]') !== null) {
         return;
       }
-      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'f') {
+      if (!event.repeat && matchShortcut(event, getShortcuts()) === 'search') {
         event.preventDefault();
         event.stopPropagation();
         setSearchOpen(true);
@@ -274,9 +300,9 @@ export function TerminalPane({
       return;
     }
     if (direction === 'next') {
-      searchAddon.findNext(value, SEARCH_OPTIONS);
+      searchAddon.findNext(value, searchOptions(theme));
     } else {
-      searchAddon.findPrevious(value, SEARCH_OPTIONS);
+      searchAddon.findPrevious(value, searchOptions(theme));
     }
   };
 
@@ -303,22 +329,28 @@ export function TerminalPane({
     >
       <header className="pane-header">
         <div className="pane-heading">
-          <span className="pane-label">{label}</span>
+          <span className="pane-label" title={label}>
+            {compactPaneLabel(label)}
+          </span>
           <span className="pane-title" title={title.length > 0 ? title : 'Shell'}>
             {title.length > 0 ? title : 'Shell'}
           </span>
-          <span className={`pane-status pane-status-${status}`}>
-            <span className="status-dot" aria-hidden="true" />
-            {statusLabel(status, exitCode)}
-            {signal === null ? null : <span className="pane-signal"> · signal {String(signal)}</span>}
-          </span>
+          {shownStatus === null ? (
+            <span className="pane-status pane-status-pending" aria-hidden="true" />
+          ) : (
+            <span key={shownStatus} className={`pane-status pane-status-${shownStatus} status-fade`}>
+              <span className="status-dot" aria-hidden="true" />
+              {statusLabel(shownStatus, exitCode)}
+              {signal === null ? null : <span className="pane-signal"> · signal {String(signal)}</span>}
+            </span>
+          )}
         </div>
         <div className="pane-actions">
           <button
             type="button"
             className="icon-btn"
             aria-label={`Search ${label}`}
-            title="Search (Alt+Shift+F)"
+            title={shortcutTitle('Search', shortcuts.search)}
             onClick={() => {
               setSearchOpen((value) => !value);
             }}
@@ -329,7 +361,7 @@ export function TerminalPane({
             type="button"
             className="icon-btn"
             aria-label={`Split ${label} to the right`}
-            title="Split right (Alt+Shift+S)"
+            title={shortcutTitle('Split right', shortcuts.splitRight)}
             onClick={() => {
               onSplit('row');
             }}
@@ -341,7 +373,7 @@ export function TerminalPane({
             type="button"
             className="icon-btn"
             aria-label={`Split ${label} downward`}
-            title="Split down (Alt+Shift+V)"
+            title={shortcutTitle('Split down', shortcuts.splitDown)}
             onClick={() => {
               onSplit('column');
             }}
@@ -353,7 +385,7 @@ export function TerminalPane({
             type="button"
             className="icon-btn"
             aria-label={zoomed ? 'Restore pane layout' : `Zoom ${label}`}
-            title={zoomed ? 'Restore layout (Alt+Shift+Z)' : 'Zoom pane (Alt+Shift+Z)'}
+            title={shortcutTitle(zoomed ? 'Restore layout' : 'Zoom pane', shortcuts.toggleZoom)}
             onClick={onToggleZoom}
             disabled={mutationsDisabled}
           >
@@ -375,7 +407,7 @@ export function TerminalPane({
             type="button"
             className="icon-btn icon-btn-danger"
             aria-label={`Close ${label}`}
-            title={canClose ? 'Close pane (Alt+Shift+W)' : 'The last pane cannot be closed'}
+            title={canClose ? shortcutTitle('Close pane', shortcuts.closePane) : 'The last pane cannot be closed'}
             onClick={onRequestClose}
             disabled={!canClose || mutationsDisabled}
           >
@@ -465,7 +497,7 @@ export function TerminalPane({
           <div className="pane-exit" role="status">
             <span>
               {status === 'stopped'
-                ? 'Session stopped. The server has no live shell for this pane.'
+                ? 'Could not start a shell. Free a session slot or check the server logs, then retry.'
                 : `Shell exited${exitCode === null ? '' : ` with code ${String(exitCode)}`}.`}
             </span>
             <button

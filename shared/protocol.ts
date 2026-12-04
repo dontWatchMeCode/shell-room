@@ -104,6 +104,7 @@ export type SplitPaneRequest = z.infer<typeof splitPaneRequestSchema>;
 
 export const closePaneRequestSchema = z.strictObject({
   focusedPaneId: paneIdSchema.optional(),
+  onlyIfExited: z.literal(true).optional(),
 });
 export type ClosePaneRequest = z.infer<typeof closePaneRequestSchema>;
 

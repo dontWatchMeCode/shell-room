@@ -1,9 +1,9 @@
 # Browser QA record
 
-Manual browser QA of the production build from an earlier pass, plus automated checks
-from the current tree. The browser scenarios were not rerun for the current review, so
-they describe the build at that time. This records results only; it does not add runtime
-dependencies.
+Browser QA of production builds, plus automated checks from the current tree. The first
+scenarios table records an earlier pass; those browser scenarios were not rerun for later
+reviews, so they describe the build at that time. This records results only; it does not
+add runtime dependencies.
 
 ## Environment
 
@@ -39,8 +39,25 @@ dependencies.
 | Session replacement | Successful login from a separate browser signed out the old controller and waiting tabs; an invalid login left the controller connected. |
 | Divider save failure | Aborted the ratio PUT in the browser; an error appeared and the divider returned to its persisted position. |
 
-By design, a server restart does not preserve live sessions. Restored panes appear
-**stopped** and require an explicit restart.
+A server restart does not preserve live sessions. Restored panes start fresh shells on
+first attach; reattaching to a shell exited during the same server run does not restart it.
+
+## Latest pane pass
+
+Chromium checks covered pane labels, live exit, and keyboard confirmation. The
+last-pane check ran before the change that separated live exits from reattached snapshots.
+
+| Area | Result |
+| --- | --- |
+| Live exit | Any exit status, including 130, closed the pane automatically when another pane existed. A zoomed pane followed the same rule. The workspace remained. |
+| Last pane | An exited last pane kept its output and **Restart** action; its workspace and other workspaces remained. |
+| Reattach to exited pane | The automated pane test verified that an exited snapshot keeps the pane open. |
+| Pane header | Headers showed `[1]` and `[2]`; accessible names stayed `Pane 1` and `Pane 2`. |
+| Close pane confirmation | Chromium verified that **Close pane** received focus and Enter confirmed. The automated dialog test also covered opening while the button was disabled. |
+| Review | No P0/P1 findings after three rounds. |
+
+The final `npm run check` passed with **86 tests across 20 files**. TypeScript and ESLint
+were clean, both production builds passed, and `git diff --check` passed.
 
 ## Defects found and fixed
 
@@ -56,9 +73,9 @@ By design, a server restart does not preserve live sessions. Restored panes appe
 - Narrow pane headers could overflow into neighboring panes; titles and status now
   collapse or wrap within each pane using container queries.
 
-## Automated checks
+## Automated checks for the earlier pass
 
-`npm run check` passes:
+`npm run check` passed:
 
 - Strict TypeScript, including `noUncheckedIndexedAccess` and
   `exactOptionalPropertyTypes`.
@@ -67,16 +84,16 @@ By design, a server restart does not preserve live sessions. Restored panes appe
   security tests, ordered mutations, bounded snapshot fallback and Retry handling,
   Unicode-safe output chunking, login rate limiting, restored split constraints, and
   jsdom xterm search regression.
-- Final run: **63 tests passed across 15 files**.
+- Final run for that pass: **63 tests passed across 15 files**.
 - Production Vite client build and Node server build.
 
-The current review found no P0/P1 blockers. Known non-blocking build warnings: the client
-bundle is about 772 kB raw (218 kB gzip), above Vite's chunk-size advisory, and Rollup
-reports upstream pure-annotation warnings.
+That pass found no P0/P1 blockers. Known non-blocking build warnings: the client bundle is
+about 772 kB raw (218 kB gzip), above Vite's chunk-size advisory, and Rollup reports
+upstream pure-annotation warnings.
 
 ## Not covered
 
-- Input during a pending snapshot and the pane retry overlay in a browser.
+- Input during a pending snapshot.
 - Persistent serializer failure and cleanup of separate job-control groups.
 - Reverse-proxy TLS and public-host deployment.
 - Non-Linux hosts.

@@ -518,7 +518,7 @@ describe('terminal sessions, reconnect, and takeover', () => {
 });
 
 describe('server restart behavior', () => {
-  it('restores persisted panes as stopped and restarts them explicitly', async () => {
+  it('starts fresh shells when restored panes first attach, but does not relaunch exited shells', async () => {
     const test = await startTestApplication();
     const firstConfig = test.app.config;
     const firstState = await readState(test.baseUrl, await login(test.baseUrl));
@@ -538,15 +538,15 @@ describe('server restart behavior', () => {
       expect(restored.paneStates[paneId]?.status).toBe('stopped');
       expect(restored.workspaces).toHaveLength(1);
 
-      const restarted = await apiRequest(
-        test.baseUrl,
-        credentials,
-        `/api/workspaces/${workspace.id}/panes/${paneId}/restart`,
-        { method: 'POST' },
-      );
-      expect(restarted.status).toBe(200);
-      const restartedState = stateResponseSchema.parse((await restarted.json()) as unknown);
-      expect(restartedState.paneStates[paneId]?.status).toBe('running');
+      controller.send({ type: 'attach', paneId });
+      expect(await controller.next((message) => message.type === 'snapshot'))
+        .toMatchObject({ paneId, state: { status: 'running' } });
+      controller.send({ type: 'input', paneId, data: 'exit\r' });
+      await controller.next((message) => message.type === 'exit');
+      controller.send({ type: 'detach', paneId });
+      controller.send({ type: 'attach', paneId });
+      expect(await controller.next((message) => message.type === 'snapshot'))
+        .toMatchObject({ paneId, state: { status: 'exited' } });
     } finally {
       if (controller !== null) {
         await controller.close();
@@ -555,4 +555,48 @@ describe('server restart behavior', () => {
       await rm(test.directory, { recursive: true, force: true });
     }
   });
+});
+
+it('conditionally closes exited panes and keeps running and last panes', async () => {
+  const test = await startTestApplication();
+  let controller: WsTestClient | undefined;
+  try {
+    const credentials = await login(test.baseUrl);
+    const connected = await connectController(test.baseUrl, credentials);
+    controller = connected.client;
+    credentials.controllerToken = connected.token;
+    const state = await readState(test.baseUrl, credentials);
+    const workspace = requireValue(state.workspaces[0], 'missing workspace');
+    const paneId = requireValue(collectPaneIds(workspace.layout)[0], 'missing pane');
+    const split = await apiRequest(test.baseUrl, credentials, `/api/workspaces/${workspace.id}/split`, {
+      method: 'POST', body: { paneId, axis: 'row' },
+    });
+    expect(split.status).toBe(200);
+    const splitState = stateResponseSchema.parse(await split.json());
+    const newPaneId = requireValue(splitState.workspaces[0]?.focusedPaneId, 'missing split pane');
+    expect(newPaneId).not.toBe(paneId);
+    const autoClose = async (target: string) => {
+      const response = await apiRequest(
+        test.baseUrl, credentials, `/api/workspaces/${workspace.id}/panes/${target}/close`,
+        { method: 'POST', body: { onlyIfExited: true } },
+      );
+      expect(response.status).toBe(200);
+      return stateResponseSchema.parse(await response.json());
+    };
+
+    expect((await autoClose(newPaneId)).paneStates[newPaneId]?.status).toBe('running');
+    for (const target of [newPaneId, paneId]) {
+      controller.send({ type: 'attach', paneId: target });
+      await controller.next((message) => message.type === 'snapshot' && message.paneId === target);
+      controller.send({ type: 'input', paneId: target, data: 'exit 130\r' });
+      expect(await controller.next((message) => message.type === 'exit' && message.paneId === target))
+        .toMatchObject({ state: { exitCode: 130 } });
+    }
+    expect((await autoClose(newPaneId)).paneStates[newPaneId]).toBeUndefined();
+    expect((await autoClose(newPaneId)).paneStates[newPaneId]).toBeUndefined();
+    expect((await autoClose(paneId)).paneStates[paneId]?.status).toBe('exited');
+  } finally {
+    await controller?.close();
+    await test.close();
+  }
 });

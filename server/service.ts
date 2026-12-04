@@ -21,6 +21,7 @@ import {
   splitLeaf,
 } from '../shared/layout.js';
 import type {
+  ClosePaneRequest,
   PaneSessionState,
   PersistedState,
   StateResponse,
@@ -88,14 +89,23 @@ export class TerminalService {
     return this.sessions.get(paneId);
   }
 
+  openPaneSession(paneId: string): TerminalSession | undefined {
+    const existing = this.sessionForPane(paneId);
+    if (existing !== undefined || this.closing || this.sessions.count() >= this.config.maxSessions) {
+      return existing;
+    }
+    try {
+      return this.sessions.start(paneId);
+    } catch (error) {
+      console.error(`Failed to start shell for ${paneId}:`, error);
+      return undefined;
+    }
+  }
+
   startFreshSessions(): void {
     for (const workspace of this.store.state.workspaces) {
       for (const paneId of collectPaneIds(workspace.layout)) {
-        try {
-          this.sessions.start(paneId);
-        } catch (error) {
-          console.error(`Failed to start shell for ${paneId}:`, error);
-        }
+        this.openPaneSession(paneId);
       }
     }
   }
@@ -243,10 +253,19 @@ export class TerminalService {
   async closePane(
     workspaceId: string,
     paneId: string,
-    requestedFocus?: string,
+    { focusedPaneId: requestedFocus, onlyIfExited }: ClosePaneRequest,
   ): Promise<StateResponse> {
     this.assertAccepting();
-    const workspace = this.requireWorkspace(workspaceId);
+    const workspace = findWorkspace(this.store.state, workspaceId);
+    if (onlyIfExited && (
+      workspace === undefined || workspace.layout.type === 'leaf' ||
+      findLeaf(workspace.layout, paneId) === null || this.sessions.get(paneId)?.status !== 'exited'
+    )) {
+      return this.response();
+    }
+    if (workspace === undefined) {
+      throw new HttpError(404, 'Workspace not found', 'workspace-not-found');
+    }
     const paneIds = collectPaneIds(workspace.layout);
     if (!paneIds.includes(paneId)) {
       throw new HttpError(404, 'Pane not found', 'pane-not-found');

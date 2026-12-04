@@ -1,37 +1,39 @@
 import type { ISearchOptions } from '@xterm/addon-search';
 import type { ITerminalOptions, ITheme } from '@xterm/xterm';
+import type { Theme } from '../shared/themes.js';
 
-export const TERMINAL_THEME: ITheme = {
-  background: '#151c29',
-  foreground: '#b6c8dc',
-  cursor: '#78a9de',
-  cursorAccent: '#151c29',
-  selectionBackground: '#2c4664',
-  selectionForeground: '#e3ecf5',
-  black: '#1b2534',
-  red: '#d78787',
-  green: '#7fbdad',
-  yellow: '#dcae70',
-  blue: '#78a9de',
-  magenta: '#b49ad6',
-  cyan: '#7fbdad',
-  white: '#b6c8dc',
-  brightBlack: '#5d7187',
-  brightRed: '#e09a9a',
-  brightGreen: '#9dd4c5',
-  brightYellow: '#e8c58f',
-  brightBlue: '#9cc2e9',
-  brightMagenta: '#c9b4e4',
-  brightCyan: '#9dd4c5',
-  brightWhite: '#e3ecf5',
-};
+export function terminalTheme(theme: Theme): ITheme {
+  const { palette } = theme;
+  const [
+    black, red, green, yellow, blue, magenta, cyan, white,
+    brightBlack, brightRed, brightGreen, brightYellow, brightBlue, brightMagenta, brightCyan, brightWhite,
+  ] = palette.ansi;
+  return {
+    background: palette.background,
+    foreground: palette.foreground,
+    cursor: palette.primary,
+    cursorAccent: palette.background,
+    selectionBackground: palette.accent,
+    selectionForeground: palette.heading,
+    black, red, green, yellow, blue, magenta, cyan, white,
+    brightBlack, brightRed, brightGreen, brightYellow, brightBlue, brightMagenta, brightCyan, brightWhite,
+  };
+}
 
-export const SEARCH_DECORATIONS = {
-  matchBackground: '#2b4360',
-  activeMatchBackground: '#40648d',
-  matchOverviewRuler: '#78a9de',
-  activeMatchColorOverviewRuler: '#dcae70',
-};
+/** Search decorations require #RRGGBB colors, which every palette uses. */
+export function searchOptions(theme: Theme): ISearchOptions {
+  const { palette } = theme;
+  return {
+    incremental: true,
+    decorations: {
+      matchBackground: palette.secondary,
+      activeMatchBackground: palette.accent,
+      activeMatchBorder: palette.primary,
+      matchOverviewRuler: palette.info,
+      activeMatchColorOverviewRuler: palette.primary,
+    },
+  };
+}
 
 function openSafeLink(text: string): void {
   let url: URL;
@@ -56,15 +58,9 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
   lineHeight: 1.2,
   scrollback: 5000,
   screenReaderMode: true,
-  theme: TERMINAL_THEME,
   linkHandler: {
     activate: (_event, text) => {
       openSafeLink(text);
     },
   },
-};
-
-export const SEARCH_OPTIONS: ISearchOptions = {
-  incremental: true,
-  decorations: SEARCH_DECORATIONS,
 };

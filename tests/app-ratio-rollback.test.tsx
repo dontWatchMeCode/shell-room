@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getState: vi.fn(),
   setSplitRatio: vi.fn(),
   logout: vi.fn(),
+  closePane: vi.fn(),
+  deleteWorkspace: vi.fn(),
   onSessionInvalidated: (): void => undefined,
 }));
 
@@ -17,6 +19,8 @@ vi.mock('../src/api.js', () => ({
     getState = mocks.getState;
     setSplitRatio = mocks.setSplitRatio;
     logout = mocks.logout;
+    closePane = mocks.closePane;
+    deleteWorkspace = mocks.deleteWorkspace;
     isAuthenticated = (): boolean => true;
     setControllerToken = (): void => undefined;
   },
@@ -67,10 +71,12 @@ vi.mock('../src/components/PaneTree.js', () => ({
     node,
     syncNonce,
     onRatioChange,
+    onExited,
   }: {
     node: { type: string; ratio?: number };
     syncNonce: number;
     onRatioChange: (splitId: string, ratio: number) => void;
+    onExited: (paneId: string) => void;
   }) => (
     <div>
       <div data-testid="ratio">{String(node.type === 'split' ? node.ratio : 'leaf')}</div>
@@ -80,6 +86,13 @@ vi.mock('../src/components/PaneTree.js', () => ({
         data-testid="ratio-change"
         onClick={() => {
           onRatioChange('s_000000000001', 0.7);
+        }}
+      />
+      <button
+        type="button"
+        data-testid="pane-exited"
+        onClick={() => {
+          onExited('p_000000000002');
         }}
       />
     </div>
@@ -126,6 +139,9 @@ describe('app recovery', () => {
     mocks.getState.mockImplementation(() => Promise.resolve(mocks.stateRef.value));
     mocks.setSplitRatio.mockReset();
     mocks.setSplitRatio.mockRejectedValue(new Error('ratio save failed'));
+    mocks.closePane.mockReset();
+    mocks.closePane.mockImplementation(() => Promise.resolve(mocks.stateRef.value));
+    mocks.deleteWorkspace.mockReset();
   });
 
   afterEach(() => {
@@ -154,5 +170,40 @@ describe('app recovery', () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Log out' }));
     expect(await screen.findByTestId('signed-out')).toBeTruthy();
+  });
+
+  it('closes a pane whose shell exited without asking', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByTestId('pane-exited'));
+    await waitFor(() => {
+      expect(mocks.closePane).toHaveBeenCalledWith('w_000000000001', 'p_000000000002', { onlyIfExited: true });
+    });
+    expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('uses conditional pane close rather than deleting a workspace with one exited pane', async () => {
+    mocks.stateRef.value = {
+      ...initialState,
+      workspaces: [
+        {
+          id: 'w_000000000001',
+          name: 'Workspace',
+          layout: { type: 'leaf', paneId: 'p_000000000002' },
+          focusedPaneId: 'p_000000000002',
+        },
+        {
+          id: 'w_000000000002',
+          name: 'Other workspace',
+          layout: { type: 'leaf', paneId: 'p_000000000003' },
+          focusedPaneId: 'p_000000000003',
+        },
+      ],
+    };
+    render(<App />);
+    fireEvent.click(await screen.findByTestId('pane-exited'));
+    await waitFor(() => {
+      expect(mocks.closePane).toHaveBeenCalledWith('w_000000000001', 'p_000000000002', { onlyIfExited: true });
+    });
+    expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
   });
 });

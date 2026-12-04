@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { StateResponse } from '../shared/protocol.js';
+import type { ClosePaneRequest, StateResponse } from '../shared/protocol.js';
 import {
   errorResponseSchema,
   loginResponseSchema,
@@ -116,10 +116,10 @@ export class ApiClient {
     });
   }
 
-  async closePane(workspaceId: string, paneId: string, focusedPaneId?: string): Promise<StateResponse> {
+  async closePane(workspaceId: string, paneId: string, options: ClosePaneRequest = {}): Promise<StateResponse> {
     return this.request(stateResponseSchema, `/api/workspaces/${workspaceId}/panes/${paneId}/close`, {
       method: 'POST',
-      body: focusedPaneId === undefined ? {} : { focusedPaneId },
+      body: options,
     });
   }
 

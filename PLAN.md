@@ -82,7 +82,8 @@ Node.js server
   exhausting memory. A disconnected client must not leave a shell permanently paused;
   continue draining output into bounded headless state.
 - On clean server shutdown, stop managed process groups. On restart, restore layout
-  as stopped panes with an explicit restart action; never pretend old processes survived.
+  and start fresh shells when panes first attach. Reattaching to a shell exited during
+  the current server run does not restart it.
 - If live sessions must survive application restarts, decide before implementation:
   use tmux as session owner from the start rather than bolting on a second PTY system.
   tmux itself does not preserve live processes across a machine reboot.
@@ -184,7 +185,7 @@ Implemented in this repository as a single-user Linux-first application:
 Acceptance notes:
 
 - Browser refresh reattaches to live sessions with a serialized screen snapshot;
-  server restart restores panes as stopped with explicit restart.
+  after a server restart, restored panes start fresh shells on first attach.
 - High-volume output is bounded by queue limits, scrollback limits, and PTY
   pause/resume. Slow WebSocket clients are disconnected rather than buffered
   without limit.

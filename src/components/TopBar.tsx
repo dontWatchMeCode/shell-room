@@ -1,4 +1,7 @@
-import type { ConnectionState } from '../connection.js';
+import type { ConnectionState, ConnectionStatus } from '../connection.js';
+import { useSettledValue } from '../useSettledValue.js';
+import { ShortcutSettings } from './ShortcutSettings.js';
+import { ThemePicker } from './ThemePicker.js';
 import { LogoutIcon, MenuIcon, RestartIcon } from './Icons.js';
 
 interface TopBarProps {
@@ -14,8 +17,13 @@ interface TopBarProps {
   onLogout: () => void;
 }
 
-function connectionLabel(state: ConnectionState): string {
-  switch (state.status) {
+const isTransientConnection = (status: ConnectionStatus): boolean =>
+  status === 'connecting' || status === 'syncing' || status === 'offline';
+
+const isBusy = (action: string | null): boolean => action !== null;
+
+function connectionLabel(status: ConnectionStatus): string {
+  switch (status) {
     case 'connecting':
       return 'Connecting';
     case 'syncing':
@@ -43,6 +51,9 @@ export function TopBar({
   onReconnect,
   onLogout,
 }: TopBarProps) {
+  const shownConnection = useSettledValue(connection.status, isTransientConnection);
+  const shownBusyAction = useSettledValue(busyAction, isBusy);
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -64,26 +75,34 @@ export function TopBar({
         <span className="current-meta">{paneCount === 1 ? '1 pane' : `${String(paneCount)} panes`}</span>
       </div>
       <div className="topbar-right">
-        {busyAction === null ? null : (
-          <span className="busy-action" aria-live="polite">
-            {busyAction}…
+        {shownBusyAction === null ? null : (
+          <span key={shownBusyAction} className="busy-action status-fade" aria-live="polite">
+            {shownBusyAction}…
           </span>
         )}
-        <span className={`connection connection-${connection.status}`} aria-live="polite">
-          <span className="status-dot" aria-hidden="true" />
-          {connectionLabel(connection)}
-        </span>
+        {shownConnection === null ? null : (
+          <span
+            key={shownConnection}
+            className={`connection connection-${shownConnection} status-fade`}
+            aria-live="polite"
+          >
+            <span className="status-dot" aria-hidden="true" />
+            {connectionLabel(shownConnection)}
+          </span>
+        )}
         {connection.status === 'waiting' ? (
           <button type="button" className="btn btn-small" onClick={onTakeOver}>
             Take over
           </button>
         ) : null}
-        {connection.status === 'taken-over' || connection.status === 'offline' ? (
+        {shownConnection === 'taken-over' || shownConnection === 'offline' ? (
           <button type="button" className="btn btn-small" onClick={onReconnect}>
             <RestartIcon size={13} />
             Reconnect
           </button>
         ) : null}
+        <ThemePicker />
+        <ShortcutSettings />
         <button
           type="button"
           className="icon-btn"

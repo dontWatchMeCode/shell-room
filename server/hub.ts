@@ -226,7 +226,7 @@ export class ConnectionHub {
     }
 
     connection.attached.add(paneId);
-    const session = this.service.sessionForPane(paneId);
+    const session = this.service.openPaneSession(paneId);
     if (session === undefined) {
       this.send(connection, {
         type: 'snapshot',

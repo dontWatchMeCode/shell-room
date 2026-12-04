@@ -11,6 +11,7 @@ export interface PaneTreeActions {
   onToggleZoom: (paneId: string) => void;
   onRequestClose: (paneId: string) => void;
   onRestart: (paneId: string) => void;
+  onExited: (paneId: string) => void;
   onRatioChange: (splitId: string, ratio: number) => void;
 }
 
@@ -148,6 +149,9 @@ export function PaneTree(props: PaneTreeProps) {
         }}
         onRestart={() => {
           props.onRestart(node.paneId);
+        }}
+        onExited={() => {
+          props.onExited(node.paneId);
         }}
       />
     );
