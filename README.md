@@ -1,35 +1,20 @@
 # Web terminal workbench
 
-A single-user, authenticated terminal workbench for Linux. It runs real shells on the
-server host and exposes them through a tiling browser UI.
+A self-hosted web terminal for one operator on Linux. Shells run on the server and stay
+running when you refresh the browser or lose your connection.
 
-- Recursive horizontal and vertical splits with draggable, keyboard-resizable dividers.
-- Real PTYs owned by the server, independent of browser mounts and layout changes.
-- Reconnect after refresh or network loss with a serialized terminal snapshot.
-- Workspace and layout persistence with validated JSON state.
-- One controlling browser connection; another tab can take over explicitly.
-- Search, copy/paste, pane zoom, focus movement, exit status, automatic close of exited
-  panes when another remains, and explicit restart.
-- Bounded output queues and scrollback, flow control, and process-group cleanup.
-- Loopback-first security with cookie auth, origin/host checks, CSRF, and CSP.
-- Twelve light and dark themes for the UI and terminal, following the system or a fixed mode.
+![Dracula workbench with three terminal panes, drag handles, and the workspace sidebar](docs/screenshots/workbench.png)
 
-## Requirements
-
-- Linux (developed and tested on Linux only).
-- Node.js 24 or newer. Node 26 is used in this environment.
-- Native build prerequisites for `node-pty`: Python 3, `make`, and a C++ compiler.
-- A desktop browser with WebSocket and Clipboard API support.
-
-`node-pty` is a native module. The repository's `package.json` records npm install-script
-approval for `node-pty` and `esbuild`. If scripts are blocked by your npm configuration:
-
-```bash
-npm install-scripts approve node-pty esbuild
-npm rebuild node-pty
-```
+- Split, resize, swap, and zoom panes. The server saves your workspace layouts.
+- Reconnect to running shells and restore the terminal screen. One browser tab controls
+  the workbench at a time; another can take over.
+- Search and copy terminal output, customize keyboard shortcuts, and choose from twelve
+  light and dark themes.
 
 ## Install and run
+
+You need Linux, Node.js 24 or newer, and a desktop browser with WebSocket and Clipboard
+API support. Building `node-pty` requires Python 3, `make`, and a C++ compiler.
 
 ```bash
 npm install
@@ -39,13 +24,23 @@ cp .env.example .env
 npm start
 ```
 
-Open <http://127.0.0.1:3000/login> and enter the operator secret. The browser receives an
-HttpOnly, SameSite=Strict session cookie and is redirected to the workbench.
+Open <http://127.0.0.1:3000/login> and enter the operator secret.
 
-If port 3000 is already in use, start with another port and use the matching URL, for
-example `PORT=3100 npm start` then <http://127.0.0.1:3100/login>.
+If port 3000 is in use, run `PORT=3100 npm start` and open
+<http://127.0.0.1:3100/login>. The server loads `.env` if present and serves `dist/`
+and the API on the same port.
 
-For development:
+### If npm blocks build scripts
+
+The repository's `package.json` records install-script approval for `node-pty` and
+`esbuild`. If your npm configuration still blocks the scripts:
+
+```bash
+npm install-scripts approve node-pty esbuild
+npm rebuild node-pty
+```
+
+### Development
 
 ```bash
 cp .env.example .env
@@ -53,12 +48,67 @@ cp .env.example .env
 PORT=3100 npm run dev
 ```
 
-Open <http://127.0.0.1:5173/login> and enter your `TERMINAL_SECRET`. Dev mode loads `.env`;
-exported variables take precedence. Vite proxies HTTP and WebSocket traffic to the backend's
-`PORT` (3000 by default). The example uses 3100 to avoid a conflict on port 3000.
+Open <http://127.0.0.1:5173/login> and enter your `TERMINAL_SECRET`. Vite proxies HTTP
+and WebSocket traffic to the backend's `PORT` (3000 by default). Development mode loads
+`.env`; exported variables take precedence.
 
-`npm start` loads `.env` when present (`node --env-file-if-exists`). The production server
-serves the built `dist/` directory and the API on one port.
+## Using the workbench
+
+### Workspaces and panes
+
+- Create workspaces in the sidebar; rename inline with the pencil action; delete with confirmation.
+- Split a pane right or down. Resize with the divider by dragging or using the arrow keys.
+- Click a pane to focus it. The theme's accent color outlines the pane and its header.
+- Drag the three-dot `[N]` handle onto another pane to swap positions. You can also select
+  two handles: Enter selects the focused handle; Escape cancels. The swap saves the new
+  positions and keeps split sizes and shells. An open search may reset.
+- Zoom the focused pane to fill the workspace; restore with the same button.
+- Use the pane's search button to find text in its output.
+
+### Closing panes and restarting shells
+
+When a live shell exits, its pane closes if the workspace has another pane. The last
+pane stays open with its final output and a **Restart** button, as does a pane whose
+shell exited while you were detached. After a server restart, restored panes start fresh
+shells when first opened.
+
+Closing a pane manually or deleting a workspace asks for confirmation and signals the
+managed shell process group. In the close dialog, Enter confirms once **Close pane**
+is enabled and focused; Escape cancels.
+
+### Appearance
+
+Use the palette button in the top bar to choose Light, Dark, or System and a theme for
+each mode. The browser saves your choice and applies it before the page draws.
+
+![Daybreak workbench with the theme picker open, showing six light and six dark palettes](docs/screenshots/themes.png)
+
+### Keyboard shortcuts
+
+Use **Settings** (the cog in the top bar) to change, clear, or reset the shortcuts below.
+Use Ctrl, Alt, or Meta in a combination, or choose a function key. Avoid shortcuts your
+browser reserves. Reusing a shortcut moves it to the new action. The browser saves your
+bindings.
+
+| Shortcut | Action |
+| --- | --- |
+| `Alt+Shift+S` | Split focused pane right |
+| `Alt+Shift+V` | Split focused pane down |
+| `Alt+Shift+H/J/K/L` | Focus pane left/down/up/right |
+| `Alt+Shift+Z` | Toggle pane zoom |
+| `Alt+Shift+W` | Close focused pane (confirmation) |
+| `Alt+Shift+F` | Search focused pane |
+| `Alt+Shift+N` | New workspace |
+| `Alt+Shift+1…9` | Switch workspace by sidebar order |
+| `Ctrl+Shift+C` | Copy terminal selection |
+| `Ctrl+Shift+V` | Paste into the terminal |
+
+Not configurable:
+
+| Shortcut | Action |
+| --- | --- |
+| `Enter` / `Shift+Enter` | Search next / previous (in search field) |
+| `Escape` | Close search |
 
 ## Configuration
 
@@ -81,62 +131,9 @@ serves the built `dist/` directory and the API on one port.
 | `DEV_MODE` | `false` | Allow the Vite dev origin on port 5173. |
 | `STATIC_DIR` | `./dist` | Built UI directory. |
 
-Workspace names, pane IDs, layout trees, split ratios, focus, and the active workspace are
-stored in `STATE_DIR/state.json` with `0600` permissions. Restored layouts are validated
-against the same pane, nesting, and split-ratio limits as live edits. Terminal output and
-input are never written to disk.
-
-## Using the workbench
-
-- Create workspaces in the sidebar; rename inline with the pencil action; delete with confirmation.
-- Split the focused pane to the right or downward; drag dividers to resize.
-- Click a pane to focus it. The focus outline in the theme's accent color wraps the whole
-  pane, header included.
-- Pane headers show compact `[N]` labels. Each pane region is named `Pane N terminal` for
-  assistive technology; the handle's accessible name is `Swap Pane N`.
-- In a split workspace, drag a header's three-dot `[N]` handle onto another pane, or select
-  two handles in turn. Enter selects a focused handle; Escape on a handle cancels. Positions
-  are saved, and split sizes and running shells survive the swap. View-local UI such as an
-  open search may reset.
-- Zoom the focused pane to fill the workspace; restore with the same button.
-- Search uses the focused pane's search control.
-- The palette button in the top bar picks Light, Dark, or System mode and a theme per mode.
-  The choice is stored in the browser and applied before first paint.
-- After a server restart, restored panes start fresh shells when first opened. A live
-  shell exit, at any status code, closes its pane automatically when the workspace has
-  another pane; the workspace is never deleted. The last pane keeps its final output and a
-  **Restart** action, as does a pane that exited before you reattach.
-- Manually closing a pane or deleting a workspace asks for confirmation and signals termination of
-  the managed shell process group. The close pane dialog focuses **Close pane** once it
-  opens and is enabled; Enter confirms and Escape cancels. Closing the browser does not
-  terminate shells.
-
-### Keyboard shortcuts
-
-These are handled before the terminal receives the key. Avoid browser-reserved shortcuts.
-Change, clear, or reset any of them under **Settings** (the cog in the top bar); bindings
-must include Ctrl, Alt, or Meta, or use F1–F12. Assigning a combination already in use
-moves it to the new action. Bindings are stored in the browser. Defaults:
-
-| Shortcut | Action |
-| --- | --- |
-| `Alt+Shift+S` | Split focused pane right |
-| `Alt+Shift+V` | Split focused pane down |
-| `Alt+Shift+H/J/K/L` | Focus pane left/down/up/right |
-| `Alt+Shift+Z` | Toggle pane zoom |
-| `Alt+Shift+W` | Close focused pane (confirmation) |
-| `Alt+Shift+F` | Search focused pane |
-| `Alt+Shift+N` | New workspace |
-| `Alt+Shift+1…9` | Switch workspace by sidebar order |
-| `Ctrl+Shift+C` | Copy terminal selection |
-| `Ctrl+Shift+V` | Paste into the terminal |
-
-Not configurable:
-
-| Shortcut | Action |
-| --- | --- |
-| `Enter` / `Shift+Enter` | Search next / previous (in search field) |
-| `Escape` | Close search |
+The server saves workspace names, pane IDs, layouts, split ratios, focus, and the active
+workspace in `STATE_DIR/state.json` with `0600` permissions. It checks restored layouts
+against the same limits as live edits. It does not write terminal input or output to disk.
 
 ## Security
 
@@ -144,8 +141,8 @@ This application grants shell access with the server user's permissions. Treat t
 and the state directory as sensitive.
 
 - The server refuses to run as root and binds to loopback by default.
-- All UI pages except the login page, all APIs, static assets, and WebSocket upgrades
-  require an authenticated session cookie.
+- The workbench, its bundled assets, and WebSocket upgrades require an authenticated
+  session cookie. The login page, login endpoint, session check, and favicon are public.
 - Authentication uses an operator secret and an HttpOnly, SameSite=Strict cookie. Secrets
   are never put in URLs or browser storage.
 - Successful login replaces all existing operator sessions and signs out their tabs.
@@ -195,13 +192,10 @@ snapshots, reconnect, process survival, takeover, malformed messages, restart, a
 security rejection paths. Regression coverage includes HUP-ignoring child cleanup,
 retained exited panes, controller capabilities, logout revocation including a lost logout
 response, ordered mutations, bounded snapshots and Unicode-safe output chunks, login rate
-limiting, restored split constraints, pane exit handling, and jsdom xterm search. The
-latest validated suite has 86 tests across 20 files.
-Browser QA results are recorded in [docs/QA.md](docs/QA.md).
+limiting, restored split constraints, pane exit handling, pane swaps, and terminal search.
+See [browser QA results](docs/QA.md).
 
-The production build emits non-blocking warnings: the client bundle is about 772 kB raw
-(218 kB gzip), above Vite's chunk-size advisory, and Rollup reports upstream
-pure-annotation warnings. Neither affects the passing checks.
+The production build can emit chunk-size and upstream pure-annotation warnings.
 
 ## Architecture
 
@@ -230,7 +224,7 @@ only pane. Closing it terminates the managed shell process group on a best-effor
 
 ## Known limitations
 
-- Linux-first; Windows and macOS are not validated.
+- Windows and macOS have not been tested.
 - Shell processes survive browser refresh and network loss, but not a server restart.
   Layouts are restored, but each reopened pane starts a fresh shell without prior scrollback.
 - Process-group cleanup is best effort and bounded. It does not reach jobs that moved into
