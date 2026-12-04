@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels';
 import type { LayoutNode } from '../../shared/layout.js';
-import { MAX_SPLIT_RATIO, MIN_SPLIT_RATIO } from '../../shared/layout.js';
+import { findLeaf, MAX_SPLIT_RATIO, MIN_SPLIT_RATIO } from '../../shared/layout.js';
 import type { ConnectionManager } from '../connection.js';
 import { TerminalPane } from './TerminalPane.js';
 
@@ -23,9 +23,19 @@ interface PaneTreeProps extends PaneTreeActions {
   syncNonce: number;
   connection: ConnectionManager;
   paneLabels: Readonly<Record<string, string>>;
+  onSwap: (sourcePaneId: string, targetPaneId: string) => void;
 }
 
-interface SplitViewProps extends PaneTreeProps {
+interface PaneTreeNodeProps extends PaneTreeProps {
+  swapSource: string | null;
+  dragSource: string | null;
+  startDrag: (paneId: string) => void;
+  endDrag: () => void;
+  selectSwapPane: (paneId: string) => void;
+  cancelSwap: () => void;
+}
+
+interface SplitViewProps extends PaneTreeNodeProps {
   node: Extract<LayoutNode, { type: 'split' }>;
 }
 
@@ -44,8 +54,8 @@ function SplitView({
   const [recoveryKey, setRecoveryKey] = useState(0);
   const left = node.children[0];
   const right = node.children[1];
-  const leftId = childId(left);
-  const rightId = childId(right);
+  const leftId = `${node.id}-first`;
+  const rightId = `${node.id}-second`;
   const leftPercent = node.ratio * 100;
   const minPanelSize = `${MIN_SPLIT_RATIO * 100}%`;
 
@@ -112,17 +122,57 @@ function SplitView({
       }}
     >
       <Panel id={leftId} minSize={minPanelSize} className="pane-panel">
-        <PaneTree {...paneProps} key={leftId} node={left} />
+        <PaneTreeNode {...paneProps} key={childId(left)} node={left} />
       </Panel>
       <Separator className={`pane-separator pane-separator-${node.axis}`} />
       <Panel id={rightId} minSize={minPanelSize} className="pane-panel">
-        <PaneTree {...paneProps} key={rightId} node={right} />
+        <PaneTreeNode {...paneProps} key={childId(right)} node={right} />
       </Panel>
     </Group>
   );
 }
 
 export function PaneTree(props: PaneTreeProps) {
+  const [selectedPane, setSelectedPane] = useState<string | null>(null);
+  const [dragSource, setDragSource] = useState<string | null>(null);
+  const swapSource = selectedPane !== null && findLeaf(props.node, selectedPane) !== null ? selectedPane : null;
+
+  const swap = (sourcePaneId: string, targetPaneId: string): void => {
+    setSelectedPane(null);
+    if (!props.mutationsDisabled && sourcePaneId !== targetPaneId &&
+      findLeaf(props.node, sourcePaneId) !== null && findLeaf(props.node, targetPaneId) !== null) {
+      props.onSwap(sourcePaneId, targetPaneId);
+    }
+  };
+
+  return (
+    <PaneTreeNode
+      {...props}
+      swapSource={swapSource}
+      dragSource={dragSource}
+      startDrag={(paneId) => {
+        setSelectedPane(null);
+        setDragSource(paneId);
+      }}
+      endDrag={() => {
+        setDragSource(null);
+      }}
+      selectSwapPane={(paneId) => {
+        if (swapSource === null) {
+          setSelectedPane(paneId);
+        } else {
+          swap(swapSource, paneId);
+        }
+      }}
+      cancelSwap={() => {
+        setSelectedPane(null);
+      }}
+      onSwap={swap}
+    />
+  );
+}
+
+function PaneTreeNode(props: PaneTreeNodeProps) {
   const { node } = props;
   if (node.type === 'leaf') {
     return (
@@ -134,6 +184,24 @@ export function PaneTree(props: PaneTreeProps) {
         zoomed={false}
         canClose={props.canClose}
         mutationsDisabled={props.mutationsDisabled}
+        swap={props.canClose && !props.mutationsDisabled ? {
+          selected: props.swapSource === node.paneId,
+          canDrop: props.dragSource !== null && props.dragSource !== node.paneId,
+          select: () => {
+            props.selectSwapPane(node.paneId);
+          },
+          cancel: props.cancelSwap,
+          startDrag: () => {
+            props.startDrag(node.paneId);
+          },
+          endDrag: props.endDrag,
+          drop: () => {
+            if (props.dragSource !== null) {
+              props.onSwap(props.dragSource, node.paneId);
+              props.endDrag();
+            }
+          },
+        } : undefined}
         connection={props.connection}
         onFocus={() => {
           props.onFocus(node.paneId);

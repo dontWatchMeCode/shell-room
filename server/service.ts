@@ -19,6 +19,7 @@ import {
   removeLeaf,
   setSplitRatio,
   splitLeaf,
+  swapLeaves,
 } from '../shared/layout.js';
 import type {
   ClosePaneRequest,
@@ -336,6 +337,23 @@ export class TerminalService {
       workspace.focusedPaneId = paneId;
       await this.persistOrThrow(() => {
         workspace.focusedPaneId = previousFocus;
+      });
+    }
+    return this.response();
+  }
+
+  async swapPanes(workspaceId: string, sourcePaneId: string, targetPaneId: string): Promise<StateResponse> {
+    this.assertAccepting();
+    const workspace = this.requireWorkspace(workspaceId);
+    const previousLayout = workspace.layout;
+    const nextLayout = swapLeaves(previousLayout, sourcePaneId, targetPaneId);
+    if (nextLayout === null) {
+      throw new HttpError(404, 'Pane not found in this workspace', 'pane-not-found');
+    }
+    if (nextLayout !== previousLayout) {
+      workspace.layout = nextLayout;
+      await this.persistOrThrow(() => {
+        workspace.layout = previousLayout;
       });
     }
     return this.response();

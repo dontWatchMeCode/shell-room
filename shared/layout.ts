@@ -69,6 +69,25 @@ export function firstPaneId(node: LayoutNode): string {
   return node.type === 'leaf' ? node.paneId : firstPaneId(node.children[0]);
 }
 
+export function swapLeaves(root: LayoutNode, firstPaneId: string, secondPaneId: string): LayoutNode | null {
+  const first = findLeaf(root, firstPaneId);
+  const second = findLeaf(root, secondPaneId);
+  if (first === null || second === null) {
+    return null;
+  }
+
+  const visit = (node: LayoutNode): LayoutNode => {
+    if (node.type === 'leaf') {
+      return node === first ? second : node === second ? first : node;
+    }
+    const [left, right] = node.children;
+    const nextLeft = visit(left);
+    const nextRight = visit(right);
+    return nextLeft === left && nextRight === right ? node : { ...node, children: [nextLeft, nextRight] };
+  };
+  return visit(root);
+}
+
 export function splitLeaf(
   root: LayoutNode,
   targetPaneId: string,

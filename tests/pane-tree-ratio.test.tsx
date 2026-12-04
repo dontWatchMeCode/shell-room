@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, type LayoutNode } from '../shared/layout.js';
+import { MAX_SPLIT_RATIO, MIN_SPLIT_RATIO, swapLeaves, type LayoutNode } from '../shared/layout.js';
 
 const setLayout = vi.hoisted(() => vi.fn<(layout: Record<string, number>) => void>());
 const groupMounts = vi.hoisted(() => ({ count: 0 }));
@@ -39,6 +39,7 @@ const actions = {
   onRestart: vi.fn(),
   onExited: vi.fn(),
   onRatioChange: vi.fn(),
+  onSwap: vi.fn(),
 };
 
 function layout(nestedRatio: number): LayoutNode {
@@ -100,8 +101,8 @@ describe('pane tree ratio synchronization', () => {
     const { container } = render(renderTree(layout(ratio), new ConnectionManager(), 0));
     const nestedGroup = container.querySelectorAll('[data-default-layout]')[1];
     expect(nestedGroup?.getAttribute('data-default-layout')).toBe(JSON.stringify({
-      p_000000000002: ratio * 100,
-      p_000000000003: 100 - ratio * 100,
+      's_000000000002-first': ratio * 100,
+      's_000000000002-second': 100 - ratio * 100,
     }));
     expect(Array.from(nestedGroup?.children ?? [])
       .map((panel) => panel.getAttribute('data-panel-min-size'))
@@ -129,8 +130,8 @@ describe('pane tree ratio synchronization', () => {
     await vi.advanceTimersByTimeAsync(32);
     expect(setLayout).toHaveBeenCalledTimes(3);
     expect(setLayout).toHaveBeenLastCalledWith({
-      p_000000000002: 70,
-      p_000000000003: 30,
+      's_000000000002-first': 70,
+      's_000000000002-second': 30,
     });
     expect(groupMounts.count).toBe(2);
 
@@ -138,6 +139,29 @@ describe('pane tree ratio synchronization', () => {
     await vi.advanceTimersByTimeAsync(32);
     expect(setLayout).toHaveBeenCalledTimes(3);
     expect(screen.getByTestId('pane-p_000000000003')).toBeTruthy();
+    connection.destroy();
+  });
+
+  it('keeps the existing panel positions and ratios when panes swap', () => {
+    const connection = new ConnectionManager();
+    const node = layout(0.7);
+    const { container, rerender } = render(renderTree(node, connection, 0));
+    const groups = Array.from(container.querySelectorAll('[data-default-layout]'));
+    const ratios = groups.map((group) => group.getAttribute('data-default-layout'));
+    const swapped = swapLeaves(node, 'p_000000000001', 'p_000000000003');
+    if (swapped === null) {
+      throw new Error('Expected the panes to swap');
+    }
+    rerender(renderTree(swapped, connection, 0));
+
+    expect(Array.from(container.querySelectorAll('[data-default-layout]'))).toEqual(groups);
+    expect(groups.map((group) => group.getAttribute('data-default-layout'))).toEqual(ratios);
+    expect(screen.getAllByTestId(/^pane-/).map((pane) => pane.dataset['testid'])).toEqual([
+      'pane-p_000000000003',
+      'pane-p_000000000002',
+      'pane-p_000000000001',
+    ]);
+    expect(setLayout).not.toHaveBeenCalled();
     connection.destroy();
   });
 
@@ -165,15 +189,15 @@ describe('pane tree ratio synchronization', () => {
 
     rerender(renderTree(layout(0.7), connection, 0));
     expect(setLayout).toHaveBeenLastCalledWith({
-      p_000000000002: 70,
-      p_000000000003: 30,
+      's_000000000002-first': 70,
+      's_000000000002-second': 30,
     });
 
     setLayout.mockClear();
     rerender(renderTree(layout(0.7), connection, 1));
     expect(setLayout).toHaveBeenCalledWith({
-      p_000000000002: 70,
-      p_000000000003: 30,
+      's_000000000002-first': 70,
+      's_000000000002-second': 30,
     });
     connection.destroy();
   });

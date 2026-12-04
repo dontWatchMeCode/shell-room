@@ -102,6 +102,11 @@ export const splitPaneRequestSchema = z.strictObject({
 });
 export type SplitPaneRequest = z.infer<typeof splitPaneRequestSchema>;
 
+export const swapPanesRequestSchema = z.strictObject({
+  sourcePaneId: paneIdSchema,
+  targetPaneId: paneIdSchema,
+});
+
 export const closePaneRequestSchema = z.strictObject({
   focusedPaneId: paneIdSchema.optional(),
   onlyIfExited: z.literal(true).optional(),

@@ -90,8 +90,14 @@ input are never written to disk.
 
 - Create workspaces in the sidebar; rename inline with the pencil action; delete with confirmation.
 - Split the focused pane to the right or downward; drag dividers to resize.
-- Click a pane to focus it. Focus is shown with an outline in the theme's accent color.
-- Pane headers show compact `[N]` labels; their accessible names remain `Pane N`.
+- Click a pane to focus it. The focus outline in the theme's accent color wraps the whole
+  pane, header included.
+- Pane headers show compact `[N]` labels. Each pane region is named `Pane N terminal` for
+  assistive technology; the handle's accessible name is `Swap Pane N`.
+- In a split workspace, drag a header's three-dot `[N]` handle onto another pane, or select
+  two handles in turn. Enter selects a focused handle; Escape on a handle cancels. Positions
+  are saved, and split sizes and running shells survive the swap. View-local UI such as an
+  open search may reset.
 - Zoom the focused pane to fill the workspace; restore with the same button.
 - Search uses the focused pane's search control.
 - The palette button in the top bar picks Light, Dark, or System mode and a theme per mode.

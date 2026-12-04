@@ -123,6 +123,13 @@ export class ApiClient {
     });
   }
 
+  async swapPanes(workspaceId: string, sourcePaneId: string, targetPaneId: string): Promise<StateResponse> {
+    return this.request(stateResponseSchema, `/api/workspaces/${workspaceId}/swap`, {
+      method: 'POST',
+      body: { sourcePaneId, targetPaneId },
+    });
+  }
+
   async restartPane(workspaceId: string, paneId: string): Promise<StateResponse> {
     return this.request(stateResponseSchema, `/api/workspaces/${workspaceId}/panes/${paneId}/restart`, {
       method: 'POST',

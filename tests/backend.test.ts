@@ -250,7 +250,7 @@ describe('workspace lifecycle', () => {
     expect(lastDelete.status).toBe(409);
   });
 
-  it('splits, persists ratios and focus, and closes panes', async () => {
+  it('splits, persists ratios and focus, swaps pane positions, and closes panes', async () => {
     const state = await readState(test.baseUrl, credentials);
     const workspace = requireValue(state.workspaces[0], 'missing workspace');
     const paneId = requireValue(collectPaneIds(workspace.layout)[0], 'missing pane');
@@ -284,6 +284,26 @@ describe('workspace lifecycle', () => {
       'workspace missing after ratio update',
     );
     expect(updated.layout.type === 'split' ? updated.layout.ratio : null).toBe(0.7);
+
+    const swap = await apiRequest(test.baseUrl, credentials, `/api/workspaces/${workspace.id}/swap`, {
+      method: 'POST',
+      body: { sourcePaneId: paneId, targetPaneId: newPaneId },
+    });
+    expect(swap.status).toBe(200);
+    const swapped = stateResponseSchema.parse(await swap.json());
+    const swappedWorkspace = requireValue(swapped.workspaces[0], 'workspace missing after swap');
+    expect(collectPaneIds(swappedWorkspace.layout)).toEqual([newPaneId, paneId]);
+    expect(collectSplitIds(swappedWorkspace.layout)).toEqual([splitId]);
+    expect(swappedWorkspace.layout.type === 'split' ? swappedWorkspace.layout.ratio : null).toBe(0.7);
+    expect(swappedWorkspace.focusedPaneId).toBe(updated.focusedPaneId);
+    expect(swapped.paneStates).toEqual(ratioState.paneStates);
+
+    const invalidSwap = await apiRequest(test.baseUrl, credentials, `/api/workspaces/${workspace.id}/swap`, {
+      method: 'POST',
+      body: { sourcePaneId: paneId, targetPaneId: 'p_000000000099' },
+    });
+    expect(invalidSwap.status).toBe(404);
+    expect(await readState(test.baseUrl, credentials)).toEqual(swapped);
 
     const rejectedRatio = await apiRequest(
       test.baseUrl,

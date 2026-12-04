@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   collectPaneIds,
   collectPaneRects,
+  collectSplitIds,
   findAdjacentPane,
   findLeaf,
   firstPaneId,
@@ -10,6 +11,7 @@ import {
   removeLeaf,
   setSplitRatio,
   splitLeaf,
+  swapLeaves,
 } from '../shared/layout.js';
 import type { LayoutNode } from '../shared/layout.js';
 import { layoutNodeSchema } from '../shared/protocol.js';
@@ -54,6 +56,34 @@ describe('layout tree operations', () => {
 
   it('returns null when splitting an unknown pane', () => {
     expect(splitLeaf(sampleLayout(), 'p_999999999999', 'p_000000000004', 's_000000000003', 'column')).toBeNull();
+  });
+
+  it('swaps nested panes without moving splits or changing their sizes', () => {
+    const root = setSplitRatio(sampleLayout(), 's_000000000002', 0.7);
+    const first = 'p_000000000001';
+    const second = 'p_000000000003';
+    const other = 'p_000000000002';
+    const next = swapLeaves(root, first, second);
+    if (next === null) {
+      throw new Error('Expected the panes to swap');
+    }
+
+    expect(collectPaneIds(next)).toEqual([second, other, first]);
+    expect(collectPaneIds(root)).toEqual([first, other, second]);
+    expect(collectSplitIds(next)).toEqual(collectSplitIds(root));
+    const originalRects = collectPaneRects(root);
+    const swappedRects = collectPaneRects(next);
+    expect(swappedRects.get(first)).toEqual(originalRects.get(second));
+    expect(swappedRects.get(second)).toEqual(originalRects.get(first));
+    expect(swappedRects.get(other)).toEqual(originalRects.get(other));
+    expect(findLeaf(next, other)).toBe(findLeaf(root, other));
+  });
+
+  it('leaves a pane in place on a self-swap and rejects missing panes', () => {
+    const root = sampleLayout();
+    const pane = 'p_000000000001';
+    expect(swapLeaves(root, pane, pane)).toBe(root);
+    expect(swapLeaves(root, pane, 'p_999999999999')).toBeNull();
   });
 
   it('collapses a split when a child is removed', () => {

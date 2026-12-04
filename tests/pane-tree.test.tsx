@@ -34,6 +34,7 @@ const actions = {
   onRestart: vi.fn(),
   onExited: vi.fn(),
   onRatioChange: vi.fn(),
+  onSwap: vi.fn(),
 };
 
 const initialLayout: LayoutNode = {

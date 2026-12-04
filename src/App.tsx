@@ -699,6 +699,9 @@ export default function App() {
                 syncNonce={layoutSyncNonce}
                 connection={connection}
                 paneLabels={paneLabels}
+                onSwap={(sourcePaneId, targetPaneId) => {
+                  void applyMutation(() => api.swapPanes(activeWorkspace.id, sourcePaneId, targetPaneId), 'swap');
+                }}
                 onFocus={(paneId) => {
                   focusPane(activeWorkspace.id, paneId);
                 }}

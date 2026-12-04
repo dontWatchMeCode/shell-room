@@ -24,6 +24,7 @@ import {
 type PaneStatus = PaneSessionState['status'] | 'connecting';
 
 const isConnecting = (status: PaneStatus): boolean => status === 'connecting';
+const PANE_DRAG_TYPE = 'application/x-web-terminal-pane';
 
 function statusLabel(status: PaneStatus, exitCode: number | null): string {
   switch (status) {
@@ -62,6 +63,15 @@ interface TerminalPaneProps {
   onRequestClose: () => void;
   onRestart: () => void;
   onExited: () => void;
+  swap?: {
+    selected: boolean;
+    canDrop: boolean;
+    select: () => void;
+    cancel: () => void;
+    startDrag: () => void;
+    endDrag: () => void;
+    drop: () => void;
+  } | undefined;
 }
 
 export function TerminalPane({
@@ -78,6 +88,7 @@ export function TerminalPane({
   onRequestClose,
   onRestart,
   onExited,
+  swap,
 }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -93,6 +104,7 @@ export function TerminalPane({
   const [signal, setSignal] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [query, setQuery] = useState('');
   const [searchResult, setSearchResult] = useState({ index: -1, count: 0 });
   const shownStatus = useSettledValue<PaneStatus>(status, isConnecting);
@@ -325,13 +337,68 @@ export function TerminalPane({
     <section
       className={`pane${focused ? ' pane-focused' : ''}${zoomed ? ' pane-zoomed' : ''}`}
       aria-label={`${label} terminal`}
+      data-pane-drop-target={swap?.canDrop && dragOver ? '' : undefined}
       onMouseDown={onFocus}
+      onDragOverCapture={(event) => {
+        if (event.dataTransfer.types.includes(PANE_DRAG_TYPE)) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = swap?.canDrop ? 'move' : 'none';
+          setDragOver(swap?.canDrop === true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+          setDragOver(false);
+        }
+      }}
+      onDropCapture={(event) => {
+        if (event.dataTransfer.types.includes(PANE_DRAG_TYPE)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setDragOver(false);
+          if (swap?.canDrop) {
+            swap.drop();
+          }
+        }
+      }}
     >
       <header className="pane-header">
         <div className="pane-heading">
-          <span className="pane-label" title={label}>
-            {compactPaneLabel(label)}
-          </span>
+          {swap === undefined ? (
+            <span className="pane-label" title={label}>{compactPaneLabel(label)}</span>
+          ) : (
+            <button
+              type="button"
+              className="pane-label pane-swap-handle"
+              title="Drag to swap, or select two panes"
+              aria-label={`Swap ${label}`}
+              aria-pressed={swap.selected}
+              draggable
+              onMouseDown={(event) => {
+                event.stopPropagation();
+              }}
+              onClick={swap.select}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  swap.cancel();
+                }
+              }}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData(PANE_DRAG_TYPE, '');
+                swap.startDrag();
+              }}
+              onDragEnd={swap.endDrag}
+            >
+              <svg width="5" height="13" viewBox="0 0 5 13" fill="currentColor" aria-hidden="true">
+                <circle cx="2.5" cy="2.5" r="1" />
+                <circle cx="2.5" cy="6.5" r="1" />
+                <circle cx="2.5" cy="10.5" r="1" />
+              </svg>
+              {compactPaneLabel(label)}
+            </button>
+          )}
           <span className="pane-title" title={title.length > 0 ? title : 'Shell'}>
             {title.length > 0 ? title : 'Shell'}
           </span>

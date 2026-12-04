@@ -24,6 +24,7 @@ import {
   sessionInfoSchema,
   setRatioRequestSchema,
   splitPaneRequestSchema,
+  swapPanesRequestSchema,
   workspaceIdSchema,
 } from '../shared/protocol.js';
 
@@ -442,6 +443,21 @@ export function createHttpHandler(context: HttpContext) {
           res,
           200,
           await context.service.splitPane(workspaceIdFrom(rawId), body.paneId, body.axis),
+        );
+        return;
+      }
+
+      const swapMatch = /^\/api\/workspaces\/([^/]+)\/swap$/.exec(pathname);
+      const swapWorkspaceId = swapMatch?.[1];
+      if (swapWorkspaceId !== undefined) {
+        if (method !== 'POST') {
+          throw new HttpError(405, 'Method not allowed', 'method-not-allowed');
+        }
+        const body = await readJson(req, swapPanesRequestSchema);
+        sendJson(
+          res,
+          200,
+          await context.service.swapPanes(workspaceIdFrom(swapWorkspaceId), body.sourcePaneId, body.targetPaneId),
         );
         return;
       }
