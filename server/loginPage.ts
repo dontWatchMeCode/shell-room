@@ -6,7 +6,7 @@ export function renderLoginPage(nonce: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unlock terminal</title>
+<title>Unlock Shell Room</title>
 <script nonce="${nonce}">${THEME_BOOT_SCRIPT}</script>
 <style nonce="${nonce}">${themeStyleSheet()}</style>
 <style nonce="${nonce}">
@@ -55,7 +55,7 @@ export function renderLoginPage(nonce: string): string {
 </head>
 <body>
 <main>
-  <h1>Web terminal</h1>
+  <h1>Shell Room</h1>
   <p>Enter the operator secret to open the workspace.</p>
   <form id="login-form">
     <label for="secret">Operator secret</label>

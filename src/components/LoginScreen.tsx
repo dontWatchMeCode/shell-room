@@ -28,7 +28,7 @@ export function LoginScreen({ busy, error, onLogin }: LoginScreenProps) {
         <div className="login-mark">
           <TerminalIcon size={22} />
         </div>
-        <h1 id="login-title">Web terminal</h1>
+        <h1 id="login-title">Shell Room</h1>
         <p className="login-subtitle">Enter the operator secret to open the workspace.</p>
         <form onSubmit={handleSubmit}>
           <label htmlFor="operator-secret">Operator secret</label>

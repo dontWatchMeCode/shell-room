@@ -11,7 +11,7 @@ add runtime dependencies.
   `/tmp/opencode`. The operator secret was supplied through the environment and is not
   recorded here.
 - Port 3000 may already be in use; the QA instance used the documented `PORT` override
-  instead of taking over that port. See [Configuration](../README.md#configuration).
+  instead of taking over that port. See [Install and run](../README.md#install-and-run).
 - The QA instance ran as a standalone process with isolated state.
 - Optional screenshots live in `/tmp/opencode/web-terminal-browser-qa`, outside the
   repository. They are evidence for this QA pass, not required to use or verify the app.

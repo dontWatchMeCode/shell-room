@@ -67,7 +67,7 @@ export function TopBar({
         >
           <MenuIcon />
         </button>
-        <span className="brand">Terminal workbench</span>
+        <span className="brand">Shell Room</span>
         <span className="topbar-separator" aria-hidden="true" />
         <span className="current-workspace" title={workspaceName}>
           {workspaceName}

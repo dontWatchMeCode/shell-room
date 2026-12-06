@@ -6,3 +6,6 @@ coverage/
 *.log
 .DS_Store
 state/
+state.json
+state.corrupt-*.json
+state.json.tmp-*
